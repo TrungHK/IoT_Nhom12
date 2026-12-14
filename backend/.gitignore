@@ -1,0 +1,5 @@
+# Khóa bí mật Firebase – không bao giờ commit
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+.env.local
+npm-debug.log*

@@ -1,28 +1,28 @@
 const express = require('express');
 const cors = require('cors');
-
-const parkingRoutes = require('./routes/parkingRoutes');
-const cardRoutes = require('./routes/cardRoutes');
-const userRoutes = require('./routes/userRoutes');
-const reportRoutes = require('./routes/reportRoutes');
-const authRoutes = require('./routes/authRoutes');
-const { authenticate, allowRoles } = require('./middleware/auth');
+const routes = require('./routes');
+const { getDbMode } = require('./config/firebase');
+const { isConnected } = require('./config/mqtt');
 
 const app = express();
-
 app.use(cors());
 app.use(express.json());
 
-// Routes
-app.use('/api/parking', authenticate, parkingRoutes);
-app.use('/api/cards', authenticate, allowRoles('admin', 'manager'), cardRoutes);
-app.use('/api/users', authenticate, allowRoles('admin'), userRoutes);
-app.use('/api/reports', authenticate, allowRoles('admin', 'manager'), reportRoutes);
-app.use('/api/auth', authenticate, authRoutes);
-
-// Health check
+// Kiểm tra server còn sống (không cần đăng nhập)
 app.get('/health', (req, res) => {
-  res.json({ status: 'OK', timestamp: new Date().toISOString() });
+  res.json({ status: 'OK', database: getDbMode(), mqttConnected: isConnected(), timestamp: new Date().toISOString() });
+});
+
+app.use('/api', routes);
+
+app.use((req, res) => res.status(404).json({ success: false, message: 'Không tìm thấy API' }));
+
+// Lỗi chung: lỗi có mã (httpError) trả nguyên thông báo, lỗi khác trả 500
+// eslint-disable-next-line no-unused-vars
+app.use((error, req, res, next) => {
+  const status = error.status || (error.type === 'entity.parse.failed' ? 400 : 500);
+  if (status >= 500) console.error('[API]', error);
+  res.status(status).json({ success: false, message: status >= 500 ? 'Lỗi máy chủ' : error.message });
 });
 
 module.exports = app;

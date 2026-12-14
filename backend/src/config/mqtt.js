@@ -1,34 +1,59 @@
 const mqtt = require('mqtt');
 
+// Topic dùng chung với firmware (firmware/include/mqtt_topics.h).
+// Broker công cộng dùng chung với nhiều người: nên đổi MQTT_TOPIC_PREFIX (và firmware) thành tên riêng của nhóm.
+const PREFIX = process.env.MQTT_TOPIC_PREFIX || 'smartparking';
+const TOPICS = {
+  status: `${PREFIX}/status`, //         ESP32 → backend: số chỗ trống + trạng thái từng ô
+  rfidEvent: `${PREFIX}/rfid/event`, //  ESP32 → backend: quẹt thẻ { gate, uid }
+  telemetry: `${PREFIX}/telemetry`, //   ESP32 → backend: tình trạng thiết bị
+  rfidResult: `${PREFIX}/rfid/result`, // backend → ESP32: kết quả xác thực thẻ
+  barrierCmd: `${PREFIX}/cmd/barrier`, // backend → ESP32: { gate, action: OPEN | CLOSE }
+  cardsSync: `${PREFIX}/sync/cards` //   backend → ESP32: danh sách UID được phép vào (retained)
+};
+
 let client = null;
 
-function initMQTT() {
-  const brokerUrl = process.env.MQTT_BROKER_URL || 'mqtt://broker.emqx.io:1883';
-  const options = {
-    clientId: process.env.MQTT_CLIENT_ID || `Backend_Bridge_${Math.random().toString(16).substring(2, 8)}`,
+function initMQTT({ onConnect, onMessage } = {}) {
+  const url = process.env.MQTT_BROKER_URL || 'mqtt://broker.emqx.io:1883';
+  client = mqtt.connect(url, {
+    clientId: process.env.MQTT_CLIENT_ID || `SmartParking_Backend_${Math.random().toString(16).slice(2, 8)}`,
     username: process.env.MQTT_USERNAME || undefined,
     password: process.env.MQTT_PASSWORD || undefined,
     reconnectPeriod: 3000
-  };
-
-  client = mqtt.connect(brokerUrl, options);
+  });
 
   client.on('connect', () => {
-    console.log(`[MQTT] Connected to Broker: ${brokerUrl}`);
-    // Subscribe các topic nhận từ ESP32
-    client.subscribe('smartparking/status');
-    client.subscribe('smartparking/rfid/event');
-    client.subscribe('smartparking/telemetry');
+    console.log(`[MQTT] Đã kết nối ${url}`);
+    client.subscribe([TOPICS.status, TOPICS.rfidEvent, TOPICS.telemetry]);
+    if (onConnect) onConnect();
   });
-
-  client.on('error', (err) => {
-    console.error('[MQTT Error]', err.message);
+  client.on('message', (topic, buffer) => {
+    let data;
+    try {
+      data = JSON.parse(buffer.toString());
+    } catch {
+      console.warn(`[MQTT] Bỏ qua tin nhắn không phải JSON trên ${topic}`);
+      return;
+    }
+    Promise.resolve(onMessage && onMessage(topic, data)).catch((error) =>
+      console.error(`[MQTT] Lỗi xử lý ${topic}:`, error.message)
+    );
   });
-
+  client.on('error', (error) => console.error('[MQTT]', error.message));
   return client;
 }
 
+function publish(topic, payload, options = {}) {
+  if (client) client.publish(topic, JSON.stringify(payload), options);
+}
+
 module.exports = {
+  TOPICS,
   initMQTT,
-  getMqttClient: () => client
+  publish,
+  isConnected: () => Boolean(client && client.connected),
+  setMqttClient: (fakeClient) => {
+    client = fakeClient; // dùng trong kiểm thử
+  }
 };

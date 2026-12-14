@@ -1,11 +1,16 @@
 {
   "name": "smart-parking-backend",
   "version": "1.0.0",
-  "description": "IoT Smart Parking Backend - MQTT Bridge & Firebase Realtime Database Sync",
+  "description": "IoT Smart Parking Backend - REST API + cầu nối MQTT (ESP32) ↔ Firebase Realtime Database",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "test": "node --test",
+    "esp32": "node scripts/fake-esp32.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
