@@ -1,33 +1,12 @@
 require('dotenv').config();
 const app = require('./app');
-const { initFirebase } = require('./config/firebase');
-const { initMQTT } = require('./config/mqtt');
+const { initFirebase, getDbMode } = require('./config/firebase');
 const { startBridge } = require('./services/bridgeService');
 
 const PORT = process.env.PORT || 5000;
 
-async function bootstrap() {
-  try {
-    // 1. Khởi tạo Firebase Admin
-    initFirebase();
-
-    // 2. Khởi tạo MQTT Client
-    initMQTT();
-
-    // 3. Khởi chạy cầu nối MQTT <-> Firebase
-    startBridge();
-
-    // 4. Khởi chạy REST API Server
-    app.listen(PORT, () => {
-      console.log(`==============================================`);
-      console.log(`🚀 Smart Parking Backend running on port ${PORT}`);
-      console.log(`📡 REST API: http://localhost:${PORT}/api`);
-      console.log(`==============================================`);
-    });
-  } catch (error) {
-    console.error('Fatal initialization error:', error);
-    process.exit(1);
-  }
-}
-
-bootstrap();
+initFirebase(); // 1. CSDL: Firebase hoặc RAM
+startBridge(); //  2. MQTT ↔ CSDL (nhận dữ liệu ESP32, gửi lệnh xuống ESP32)
+app.listen(PORT, () => {
+  console.log(`[API] Smart Parking backend: http://localhost:${PORT}/api (CSDL: ${getDbMode()})`);
+});

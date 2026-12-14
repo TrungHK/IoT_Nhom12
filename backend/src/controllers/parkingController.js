@@ -1,83 +1,90 @@
 const { getDb } = require('../config/firebase');
-const { getMqttClient } = require('../config/mqtt');
+const { TOPICS, publish, isConnected } = require('../config/mqtt');
+const { GATES, handleCardSwipe } = require('../services/parkingService');
+const { httpError, cleanText } = require('../utils');
 
-class ParkingController {
-  // Lấy trạng thái hiện tại của bãi đỗ
-  async getStatus(req, res) {
-    try {
-      const db = getDb();
-      const snapshot = await db.ref('parking/status').once('value');
-      return res.status(200).json({ success: true, data: snapshot.val() });
-    } catch (error) {
-      return res.status(500).json({ success: false, message: error.message });
-    }
-  }
+const ONLINE_TIMEOUT_MS = 30 * 1000; // ESP32 gửi trạng thái mỗi 2 giây; quá 30 giây coi như mất kết nối
 
-  // Điều khiển thanh chắn thủ công từ Web
-  async triggerBarrier(req, res) {
-    try {
-      const { gate, action } = req.body; // gate: 'entry' | 'exit', action: 'OPEN' | 'CLOSE'
-      if (!gate || !action) {
-        return res.status(400).json({ success: false, message: 'Missing gate or action parameter' });
-      }
-
-      const mqttClient = getMqttClient();
-      mqttClient.publish('smartparking/cmd/barrier', JSON.stringify({ gate, action }));
-
-      // Ghi log lệnh vào Firebase
-      const db = getDb();
-      await db.ref('parking/commands/barrier').set({
-        gate,
-        action,
-        triggerAt: Date.now(),
-        by: 'AdminWeb'
-      });
-
-      return res.status(200).json({ success: true, message: `Command ${action} sent to ${gate} barrier` });
-    } catch (error) {
-      return res.status(500).json({ success: false, message: error.message });
-    }
-  }
-
-  // Lấy lịch sử xe vào ra
-  async getLogs(req, res) {
-    try {
-      const db = getDb();
-      const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-      const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
-      const from = req.query.from === undefined ? undefined : Number(req.query.from);
-      const to = req.query.to === undefined ? undefined : Number(req.query.to);
-      if ((from !== undefined && (!Number.isFinite(from) || from < 0)) ||
-          (to !== undefined && (!Number.isFinite(to) || to < 0)) ||
-          (from !== undefined && to !== undefined && from > to)) {
-        return res.status(400).json({ success: false, message: 'Invalid from/to timestamp range' });
-      }
-      if (req.query.gate && !['entry', 'exit'].includes(req.query.gate)) {
-        return res.status(400).json({ success: false, message: 'gate must be entry or exit' });
-      }
-
-      let query = db.ref('parking/logs').orderByChild('timestamp');
-      if (from !== undefined) query = query.startAt(from);
-      if (to !== undefined) query = query.endAt(to);
-      // Bound the working set while allowing server-side text and gate filtering.
-      const snapshot = await query.limitToLast(2000).once('value');
-      const keyword = String(req.query.q || '').trim().toLowerCase();
-      const rows = Object.entries(snapshot.val() || {})
-        .map(([id, log]) => ({ id, ...log }))
-        .filter((log) => (!req.query.gate || log.gate === req.query.gate) &&
-          (!keyword || String(log.uid || '').toLowerCase().includes(keyword) ||
-            String(log.licensePlate || '').toLowerCase().includes(keyword)))
-        .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
-      const start = (page - 1) * limit;
-      return res.status(200).json({
-        success: true,
-        data: rows.slice(start, start + limit),
-        pagination: { page, limit, total: rows.length, hasMore: start + limit < rows.length, scanned: snapshot.numChildren() }
-      });
-    } catch (error) {
-      return res.status(500).json({ success: false, message: error.message });
-    }
-  }
+// UC02–UC04: tổng quan, trạng thái từng vị trí, số chỗ trống
+async function getStatus(req, res) {
+  const status = (await getDb().ref('parking/status').once('value')).val();
+  res.json({ success: true, data: status });
 }
 
-module.exports = new ParkingController();
+// UC05: lịch sử xe vào/ra – lọc theo cổng, UID/biển số/chủ xe, khoảng thời gian (ms); phân trang
+async function getLogs(req, res) {
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+  const from = req.query.from ? Number(req.query.from) : undefined;
+  const to = req.query.to ? Number(req.query.to) : undefined;
+  if ([from, to].some((v) => v !== undefined && !(v >= 0)) || from > to) {
+    throw httpError(400, 'Khoảng thời gian from/to không hợp lệ');
+  }
+  if (req.query.gate && !GATES.includes(req.query.gate)) throw httpError(400, 'gate phải là entry hoặc exit');
+
+  let query = getDb().ref('parking/logs').orderByChild('timestamp');
+  if (from !== undefined) query = query.startAt(from);
+  if (to !== undefined) query = query.endAt(to);
+  const snapshot = await query.limitToLast(2000).once('value'); // chỉ xét tối đa 2000 bản ghi gần nhất
+
+  const keyword = String(req.query.q || '').trim().toLowerCase();
+  const rows = Object.entries(snapshot.val() || {})
+    .map(([id, log]) => ({ id, ...log }))
+    .filter((log) => !req.query.gate || log.gate === req.query.gate)
+    .filter((log) => !keyword || [log.uid, log.licensePlate, log.ownerName].some((v) => String(v || '').toLowerCase().includes(keyword)))
+    .sort((a, b) => b.timestamp - a.timestamp);
+  const start = (page - 1) * limit;
+  res.json({
+    success: true,
+    data: rows.slice(start, start + limit),
+    pagination: { page, limit, total: rows.length, hasMore: start + limit < rows.length }
+  });
+}
+
+// UC10 + UC11: nhân viên nhập UID trên web (đầu đọc hỏng, khách đưa thẻ trực tiếp...)
+async function verifyCard(req, res) {
+  const result = await handleCardSwipe({ gate: req.body.gate, uid: req.body.uid, source: 'web', by: req.user.email });
+  res.json({ success: true, data: result });
+}
+
+// UC11: mở/đóng thanh chắn thủ công. Mỗi lần mở cổng thủ công được ghi vào lịch sử.
+async function triggerBarrier(req, res) {
+  const { gate, action = 'OPEN' } = req.body;
+  if (!GATES.includes(gate) || !['OPEN', 'CLOSE'].includes(action)) {
+    throw httpError(400, 'gate phải là entry/exit và action phải là OPEN/CLOSE');
+  }
+  publish(TOPICS.barrierCmd, { gate, action, by: req.user.email });
+  if (action === 'OPEN') {
+    await getDb().ref('parking/logs').push({
+      gate,
+      uid: '',
+      action: gate === 'entry' ? 'IN' : 'OUT',
+      result: 'SUCCESS',
+      reason: 'MANUAL',
+      message: 'Mở cổng thủ công',
+      cardType: 'manual',
+      ownerName: '',
+      licensePlate: cleanText(req.body.licensePlate, 20).toUpperCase(),
+      note: cleanText(req.body.note, 200),
+      source: 'manual',
+      by: req.user.email,
+      timestamp: Date.now()
+    });
+  }
+  res.json({ success: true, message: `Đã gửi lệnh ${action} tới cổng ${gate === 'entry' ? 'vào' : 'ra'}` });
+}
+
+// UC12: trạng thái thiết bị (ESP32 gửi qua MQTT telemetry/status)
+async function getDevices(req, res) {
+  const device = (await getDb().ref('parking/device').once('value')).val() || {};
+  res.json({
+    success: true,
+    data: {
+      ...device,
+      esp32Online: Boolean(device.lastSeen) && Date.now() - device.lastSeen < ONLINE_TIMEOUT_MS,
+      mqttConnected: isConnected()
+    }
+  });
+}
+
+module.exports = { getStatus, getLogs, verifyCard, triggerBarrier, getDevices };
