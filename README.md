@@ -29,7 +29,7 @@ Iot/
 │       ├── controllers/      # Bộ điều khiển API bãi xe & thẻ RFID
 │       └── routes/           # Định tuyến REST
 │
-├── frontend/                 # [LỚP 4] Ứng dụng Web React (Vite + Tailwind CSS)
+├── frontend/                 # [LỚP 4] Ứng dụng Web React (Vite + CSS thuần)
 │   ├── package.json
 │   ├── vite.config.js
 │   ├── .env.example
@@ -96,10 +96,12 @@ Iot/
    cd frontend
    npm install
    ```
-2. Tạo file cấu hình `.env` và điền Firebase config:
+2. (Tùy chọn) Đăng nhập bằng tài khoản Firebase: tạo `frontend/.env.local` (không commit) và điền `VITE_FIREBASE_API_KEY`
+   (Firebase Console → Project settings → Web API Key):
    ```bash
-   cp .env.example .env
+   cp .env.example .env.local
    ```
+   Bỏ qua bước này thì vẫn đăng nhập được bằng tài khoản demo (mật khẩu `123456`) khi backend chạy ở chế độ phát triển.
 3. Khởi chạy giao diện phát triển:
    ```bash
    npm run dev

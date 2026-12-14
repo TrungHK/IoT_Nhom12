@@ -74,7 +74,7 @@ export default function Sidebar({ activePage, onSelectPage, mobileOpen, onCloseM
           </div>
           <button
             className="btn-icon"
-            onClick={logout}
+            onClick={() => logout()}
             title="Đăng xuất"
           >
             <LogOut size={17} />
