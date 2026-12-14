@@ -1,9 +1,13 @@
 import React from 'react';
 import { Menu, Wifi, Server } from 'lucide-react';
 import { useParking } from '../../context/ParkingContext';
+import { useAuth } from '../../context/AuthContext';
+import { ROLES } from '../../utils/permissions';
 
 export default function Topbar({ title, onOpenMobile }) {
-  const { devices, backendConnected } = useParking();
+  const { esp32Online, backendConnected } = useParking();
+  const { currentUser } = useAuth();
+  const showDevice = currentUser?.role === ROLES.MANAGER || currentUser?.role === ROLES.STAFF;
 
   return (
     <header className="topbar">
@@ -15,15 +19,17 @@ export default function Topbar({ title, onOpenMobile }) {
       </div>
 
       <div className="topbar-right">
-        <div className="status-pill">
-          <span className={`dot ${devices.esp32Online ? 'dot-online' : 'dot-offline'}`} />
-          <Wifi size={14} />
-          <span>ESP32 {devices.esp32Online ? 'Online' : 'Offline'}</span>
-        </div>
+        {showDevice && (
+          <div className="status-pill" title="ESP32 gửi trạng thái bãi trong 30 giây gần nhất">
+            <span className={`dot ${esp32Online ? 'dot-online' : 'dot-offline'}`} />
+            <Wifi size={14} />
+            <span>ESP32 {esp32Online ? 'Online' : 'Offline'}</span>
+          </div>
+        )}
         <div className="status-pill">
           <span className={`dot ${backendConnected ? 'dot-online' : 'dot-offline'}`} />
           <Server size={14} color="#60a5fa" />
-          <span>Backend API</span>
+          <span>Backend {backendConnected ? 'kết nối' : 'mất kết nối'}</span>
         </div>
       </div>
     </header>

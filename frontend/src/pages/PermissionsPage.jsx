@@ -1,6 +1,8 @@
 import React from 'react';
 import { Shield, Check, X } from 'lucide-react';
 import { useParking } from '../context/ParkingContext';
+import { useAuth } from '../context/AuthContext';
+import Notice, { useNotice } from '../components/common/Notice';
 import { ROLES, ROLE_LABELS } from '../utils/permissions';
 
 const USE_CASE_MATRIX = [
@@ -18,10 +20,13 @@ const USE_CASE_MATRIX = [
 
 export default function PermissionsPage() {
   const { users, updateUserAccount } = useParking();
-  const userList = Object.values(users || {});
+  const { currentUser } = useAuth();
+  const { notice, clear, run } = useNotice();
+  const userList = Object.values(users).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
-  const handleRoleChange = async (user, newRole) => {
-    await updateUserAccount(user.uid, { role: newRole });
+  // Backend kiểm tra vai trò ở mọi request nên quyền đổi ngay; menu của người đó cập nhật khi họ tải lại trang
+  const handleRoleChange = (user, newRole) => {
+    run(() => updateUserAccount(user.uid, { role: newRole }), `Đã chuyển ${user.email} sang vai trò "${ROLE_LABELS[newRole]}"`);
   };
 
   return (
@@ -34,10 +39,12 @@ export default function PermissionsPage() {
               <span>UC15 · Phân quyền người dùng</span>
             </div>
             <div className="card-subtitle">
-              Gán hoặc thay đổi vai trò qua Backend API (PATCH /api/users/:uid)
+              Gán hoặc thay đổi vai trò của tài khoản. Không thể tự hạ quyền của chính mình.
             </div>
           </div>
         </div>
+
+        {notice && <div style={{ marginBottom: 14 }}><Notice notice={notice} onClose={clear} /></div>}
 
         <div className="table-container">
           <table className="data-table">
@@ -61,6 +68,8 @@ export default function PermissionsPage() {
                     <select
                       className="form-control"
                       value={u.role}
+                      disabled={u.uid === currentUser?.uid}
+                      title={u.uid === currentUser?.uid ? 'Không thể đổi vai trò của chính mình' : undefined}
                       onChange={(e) => handleRoleChange(u, e.target.value)}
                     >
                       <option value={ROLES.MANAGER}>Quản lý bãi đỗ xe</option>

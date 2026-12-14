@@ -1,0 +1,3 @@
+# Biến môi trường riêng của từng máy (vd: VITE_FIREBASE_API_KEY) – không commit
+.env.local
+*.local

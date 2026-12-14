@@ -1,40 +1,72 @@
 import React, { useState } from 'react';
-import { CreditCard, Plus, Lock, Unlock, Trash2, X } from 'lucide-react';
+import { CreditCard, Plus, Lock, Unlock, Trash2, X, RotateCcw } from 'lucide-react';
 import { useParking } from '../context/ParkingContext';
 import { useAuth } from '../context/AuthContext';
+import Notice, { useNotice } from '../components/common/Notice';
 import { ROLES } from '../utils/permissions';
+import { CARD_STATUS, cardStatusOf, formatDateTime, normalizeUid } from '../utils/format';
 
+const EMPTY_FORM = { uid: '', licensePlate: '', phone: '', validHours: '' };
+const VALIDITY_OPTIONS = [
+  { value: '', label: 'Đến hết ngày hôm nay' },
+  { value: '4', label: '4 giờ' },
+  { value: '8', label: '8 giờ' },
+  { value: '24', label: '24 giờ' }
+];
+
+// UC08: quản lý thẻ khách (quản lý) · UC09: cấp thẻ RFID tạm thời (quản lý, nhân viên)
+// Thẻ khách tự chuyển sang "Đã thu hồi" khi xe ra cổng; muốn dùng lại thì cấp lại.
 export default function GuestCardsPage() {
   const { cards, upsertCard, toggleCardStatus, deleteCard } = useParking();
   const { currentUser } = useAuth();
   const isManager = currentUser?.role === ROLES.MANAGER;
-
+  const { notice, setNotice, clear, run } = useNotice();
   const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState({
-    uid: '',
-    licensePlate: '',
-    phone: ''
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
 
-  const guestCards = Object.values(cards || {}).filter(
-    (c) => c.cardType === 'guest'
-  );
+  const guestCards = Object.values(cards)
+    .filter((c) => c.cardType === 'guest')
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const inUse = guestCards.filter((c) => cardStatusOf(c) === 'active').length;
 
-  // UC09: Cấp thẻ RFID tạm thời
-  const handleIssueGuestCard = async (e) => {
+  const openModal = (uid = '') => {
+    clear();
+    setForm({ ...EMPTY_FORM, uid });
+    setShowModal(true);
+  };
+
+  const handleIssue = async (e) => {
     e.preventDefault();
-    if (!form.uid.trim()) return;
-    await upsertCard({
-      uid: form.uid,
-      cardType: 'guest',
-      ownerName: `Khách vãng lai (${form.licensePlate || 'Tạm thời'})`,
-      licensePlate: form.licensePlate,
-      phone: form.phone,
-      issuedBy: currentUser?.fullName || 'Nhân viên',
-      status: 'active'
-    });
-    setForm({ uid: '', licensePlate: '', phone: '' });
-    setShowModal(false);
+    setSaving(true);
+    const uid = normalizeUid(form.uid);
+    const plate = form.licensePlate.trim().toUpperCase();
+    const saved = await run(
+      () => upsertCard({
+        uid,
+        cardType: 'guest',
+        ownerName: `Khách ${plate}`,
+        licensePlate: plate,
+        phone: form.phone,
+        status: 'active',
+        // bỏ trống → backend mặc định hết hạn lúc 23:59 hôm nay
+        expiresAt: form.validHours ? Date.now() + Number(form.validHours) * 3600000 : undefined
+      }),
+      `Đã cấp thẻ ${uid} cho xe ${plate}`
+    );
+    setSaving(false);
+    if (saved) setShowModal(false);
+  };
+
+  const handleToggle = (card) => {
+    const text = card.status === 'active' ? 'Đã khóa' : 'Đã kích hoạt lại';
+    run(() => toggleCardStatus(card.uid), `${text} thẻ ${card.uid}`);
+  };
+
+  const handleDelete = (card) => {
+    if (window.confirm(`Xóa thẻ khách ${card.uid} khỏi hệ thống? Không thể hoàn tác.`)) {
+      run(() => deleteCard(card.uid), `Đã xóa thẻ ${card.uid}`);
+    }
   };
 
   return (
@@ -47,140 +79,116 @@ export default function GuestCardsPage() {
               <span>{isManager ? 'UC08 · Quản lý thẻ khách vãng lai' : 'UC09 · Cấp thẻ RFID tạm thời'}</span>
             </div>
             <div className="card-subtitle">
-              Quản lý và cấp phát thẻ RFID tạm thời cho khách gửi xe theo lượt
+              {inUse} thẻ đang lưu hành · thẻ tự thu hồi khi xe ra cổng, quá hạn thì bị từ chối ở cổng vào
             </div>
           </div>
-
-          <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+          <button className="btn btn-primary" onClick={() => openModal()}>
             <Plus size={16} />
             <span>Cấp thẻ tạm thời (UC09)</span>
           </button>
         </div>
 
+        {!showModal && notice && <div style={{ marginBottom: 14 }}><Notice notice={notice} onClose={clear} /></div>}
+
         <div className="table-container">
           <table className="data-table">
             <thead>
               <tr>
-                <th>UID Thẻ</th>
+                <th>UID thẻ</th>
                 <th>Biển số xe</th>
                 <th>SĐT liên hệ</th>
-                <th>Người cấp</th>
-                <th>Thời gian cấp</th>
+                <th>Cập nhật bởi</th>
+                <th>Cập nhật lúc</th>
+                <th>Hạn dùng</th>
                 <th>Trạng thái</th>
                 <th style={{ textAlign: 'right' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {guestCards.length === 0 ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)' }}>
-                    Hiện không có thẻ khách vãng lai nào đang lưu hành
-                  </td>
-                </tr>
+                <tr><td colSpan="8" className="table-empty">Chưa có thẻ khách nào</td></tr>
               ) : (
-                guestCards.map((card) => (
-                  <tr key={card.uid}>
-                    <td className="mono" style={{ fontWeight: 700 }}>{card.uid}</td>
-                    <td>{card.licensePlate || '---'}</td>
-                    <td>{card.phone || '---'}</td>
-                    <td>{card.issuedBy || 'Hệ thống'}</td>
-                    <td className="mono">{new Date(card.createdAt).toLocaleString('vi-VN')}</td>
-                    <td>
-                      <span className={`badge ${card.status === 'active' ? 'badge-success' : 'badge-danger'}`}>
-                        {card.status === 'active' ? 'Đang sử dụng' : 'Đã thu hồi/khóa'}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      {isManager && (
-                        <>
-                          <button
-                            className="btn-icon"
-                            onClick={() => toggleCardStatus(card.uid)}
-                            title={card.status === 'active' ? 'Khóa thẻ' : 'Mở thẻ'}
-                          >
-                            {card.status === 'active' ? <Lock size={16} color="#f59e0b" /> : <Unlock size={16} color="#10b981" />}
+                guestCards.map((card) => {
+                  const statusKey = cardStatusOf(card);
+                  const status = CARD_STATUS[statusKey];
+                  const canReissue = statusKey === 'returned' || statusKey === 'expired';
+                  return (
+                    <tr key={card.uid}>
+                      <td className="mono" style={{ fontWeight: 700 }}>{card.uid}</td>
+                      <td>{card.licensePlate || '---'}</td>
+                      <td>{card.phone || '---'}</td>
+                      <td className="text-muted">{card.updatedBy || 'Hệ thống'}</td>
+                      <td className="mono">{formatDateTime(card.updatedAt || card.createdAt)}</td>
+                      <td className="mono">{formatDateTime(card.expiresAt)}</td>
+                      <td>
+                        <span className={`badge ${status.badge}`}>{status.label}</span>
+                        {card.inside && <span className="badge badge-primary" style={{ marginLeft: 6 }}>Xe trong bãi</span>}
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {canReissue && !card.inside && (
+                          <button className="btn btn-outline btn-sm" onClick={() => openModal(card.uid)} title="Cấp lại thẻ cho khách mới">
+                            <RotateCcw size={13} /> Cấp lại
                           </button>
-                          <button
-                            className="btn-icon"
-                            onClick={() => {
-                              if (window.confirm(`Thu hồi và xóa thẻ tạm ${card.uid}?`)) deleteCard(card.uid);
-                            }}
-                            title="Thu hồi thẻ"
-                          >
-                            <Trash2 size={16} color="#ef4444" />
-                          </button>
-                        </>
-                      )}
-                      {!isManager && (
-                        <button
-                          className="btn btn-outline"
-                          style={{ padding: '4px 10px', fontSize: 12 }}
-                          onClick={() => toggleCardStatus(card.uid)}
-                        >
-                          {card.status === 'active' ? 'Thu hồi' : 'Kích hoạt'}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                        )}
+                        {isManager && (
+                          <>
+                            <button className="btn-icon" onClick={() => handleToggle(card)} title={card.status === 'active' ? 'Khóa thẻ' : 'Kích hoạt lại'}>
+                              {card.status === 'active' ? <Lock size={16} color="#f59e0b" /> : <Unlock size={16} color="#10b981" />}
+                            </button>
+                            <button className="btn-icon" onClick={() => handleDelete(card)} title="Xóa thẻ">
+                              <Trash2 size={16} color="#ef4444" />
+                            </button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Modal UC09 */}
       {showModal && (
         <div className="modal-backdrop">
-          <div className="modal-box">
+          <div className="modal-box" role="dialog" aria-modal="true" aria-label="Cấp thẻ tạm thời">
             <div className="modal-header">
               <h3 style={{ fontSize: 17, fontWeight: 700 }}>UC09 · Cấp thẻ RFID tạm thời</h3>
-              <button className="btn-icon" onClick={() => setShowModal(false)}>
+              <button className="btn-icon" onClick={() => setShowModal(false)} aria-label="Đóng">
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleIssueGuestCard} className="stack-lg" style={{ gap: 14 }}>
+            <form onSubmit={handleIssue} className="stack-lg" style={{ gap: 14 }}>
+              {notice && <Notice notice={notice} onClose={() => setNotice(null)} />}
               <div className="form-group">
                 <label className="form-label">Mã UID thẻ tạm *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="VD: GUEST002"
-                  value={form.uid}
-                  onChange={(e) => setForm({ ...form, uid: e.target.value })}
-                  required
-                />
+                <input type="text" className="form-control mono" placeholder="VD: GUEST002" value={form.uid}
+                  onChange={(e) => setForm({ ...form, uid: e.target.value })} required />
               </div>
               <div className="form-group">
                 <label className="form-label">Biển số xe khách *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="VD: 30F-999.11"
-                  value={form.licensePlate}
-                  onChange={(e) => setForm({ ...form, licensePlate: e.target.value })}
-                  required
-                />
+                <input type="text" className="form-control" placeholder="VD: 30F-999.11" value={form.licensePlate}
+                  onChange={(e) => setForm({ ...form, licensePlate: e.target.value })} required />
               </div>
-              <div className="form-group">
-                <label className="form-label">Số điện thoại (tùy chọn)</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="VD: 0909123456"
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                />
+              <div className="grid-2" style={{ gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label">Số điện thoại (tùy chọn)</label>
+                  <input type="tel" className="form-control" placeholder="VD: 0909123456" value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Thời hạn thẻ</label>
+                  <select className="form-control" value={form.validHours} onChange={(e) => setForm({ ...form, validHours: e.target.value })}>
+                    {VALIDITY_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </div>
               </div>
 
               <div className="modal-footer">
-                <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>
-                  Hủy
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Cấp thẻ ngay
-                </button>
+                <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>Hủy</button>
+                <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Đang cấp...' : 'Cấp thẻ ngay'}</button>
               </div>
             </form>
           </div>
