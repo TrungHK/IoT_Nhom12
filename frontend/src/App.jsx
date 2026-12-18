@@ -44,8 +44,12 @@ function AppContent() {
     return <LoginPage />;
   }
 
+  // Đổi tài khoản (vd: quản lý đang ở trang Báo cáo → đăng nhập admin): chọn trang hợp lệ ngay
+  // trong lần render này, tránh để trang cũ kịp gọi API không được phép (403)
+  const page = hasAccess(currentUser.role, activePage) ? activePage : getDefaultPageForRole(currentUser.role);
+
   const renderPage = () => {
-    switch (activePage) {
+    switch (page) {
       case 'overview':
         return <OverviewPage />;
       case 'history':
@@ -72,7 +76,7 @@ function AppContent() {
   return (
     <div className="app-shell">
       <Sidebar
-        activePage={activePage}
+        activePage={page}
         onSelectPage={setActivePage}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
@@ -80,7 +84,7 @@ function AppContent() {
 
       <div className="main-wrapper">
         <Topbar
-          title={PAGE_TITLES[activePage] || 'Smart Parking'}
+          title={PAGE_TITLES[page] || 'Smart Parking'}
           onOpenMobile={() => setMobileOpen((prev) => !prev)}
         />
         <main className="main-content">{renderPage()}</main>

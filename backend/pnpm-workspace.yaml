@@ -1,2 +1,3 @@
 allowBuilds:
-  protobufjs: set this to true or false
+  # postinstall của protobufjs chỉ in cảnh báo phiên bản, không cần chạy
+  protobufjs: false

@@ -11,15 +11,23 @@ ESP32 ──MQTT──► bridgeService ──► Firebase RTDB ◄── REST A
 
 ```bash
 cd backend
-npm install
+npm install        # hoặc: pnpm install – node_modules không có trên git, mỗi máy tự cài
 npm start          # hoặc: npm run dev (tự khởi động lại khi sửa code)
 npm test           # 16 kiểm thử, không cần Firebase/MQTT
 ```
 
 - **Không có `serviceAccountKey.json`** → backend dùng CSDL tạm trong RAM có sẵn dữ liệu mẫu (3 thẻ, 3 tài khoản demo).
   Đủ để làm frontend và demo; dữ liệu mất khi tắt server. `GET /health` cho biết đang dùng `memory` hay `firebase`.
-- **Dùng Firebase:** tải service account (Firebase Console → Project settings → Service accounts) về
-  `backend/serviceAccountKey.json` (đã có trong `.gitignore`, không commit) và đặt `FIREBASE_DATABASE_URL` trong `.env`.
+- **Dùng Firebase** (làm một lần cho cả nhóm):
+  1. Firebase Console → tạo Realtime Database → chép đúng URL của database vào `FIREBASE_DATABASE_URL` trong `.env`
+     (database ở Singapore có dạng `https://<tên>-default-rtdb.asia-southeast1.firebasedatabase.app`).
+  2. Realtime Database → Rules: dán nội dung [`cloud/database.rules.json`](../cloud/database.rules.json). Rules chặn mọi truy cập
+     trực tiếp, chỉ backend (Admin SDK) đọc/ghi được – web và ESP32 luôn đi qua REST API / MQTT.
+  3. (Tùy chọn) Realtime Database → ⋮ → Import JSON: [`cloud/initial_data.json`](../cloud/initial_data.json) để có 3 thẻ mẫu.
+  4. Authentication → Sign-in method → bật **Email/Password**.
+  5. Project settings → Service accounts → Generate new private key → lưu thành `backend/serviceAccountKey.json`
+     (đã có trong `.gitignore`, không commit).
+  6. Frontend: Project settings → General → Web API Key → ghi vào `frontend/.env.local` (`VITE_FIREBASE_API_KEY=...`).
 - **Tạo tài khoản quản trị đầu tiên (Firebase):** tạo user trong Firebase Console → Authentication, chép UID,
   rồi thêm vào Realtime Database nút `parking/users/<UID>` = `{ "email": "...", "fullName": "...", "role": "admin", "status": "active" }`.
   Các tài khoản sau tạo trên web (UC14).
