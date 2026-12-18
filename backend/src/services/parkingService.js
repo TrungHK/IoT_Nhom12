@@ -75,8 +75,9 @@ async function handleCardSwipe({ gate, uid, source = 'rfid', by = '' }) {
   } else if (decision.allowed) {
     log.durationMs = card.lastEntryAt ? now - card.lastEntryAt : null;
     const isGuest = card.cardType === 'guest';
-    // UC08: thẻ khách tự động thu hồi khi xe ra
-    await cardRef.update({ inside: false, lastExitAt: now, ...(isGuest ? { status: 'returned' } : {}) });
+    // UC08: thẻ khách tự động thu hồi khi xe ra (ghi lại lúc và ai thu hồi để web hiện đúng cột "Cập nhật")
+    const revoke = isGuest ? { status: 'returned', updatedAt: now, updatedBy: by || 'Hệ thống' } : {};
+    await cardRef.update({ inside: false, lastExitAt: now, ...revoke });
     if (isGuest) await publishWhitelist();
   }
   await db.ref('parking/logs').push(log);

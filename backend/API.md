@@ -13,7 +13,7 @@ ESP32 ──MQTT──► bridgeService ──► Firebase RTDB ◄── REST A
 cd backend
 npm install        # hoặc: pnpm install – node_modules không có trên git, mỗi máy tự cài
 npm start          # hoặc: npm run dev (tự khởi động lại khi sửa code)
-npm test           # 16 kiểm thử, không cần Firebase/MQTT
+npm test           # 17 kiểm thử, không cần Firebase/MQTT
 ```
 
 - **Không có `serviceAccountKey.json`** → backend dùng CSDL tạm trong RAM có sẵn dữ liệu mẫu (3 thẻ, 3 tài khoản demo).
@@ -63,7 +63,7 @@ Mọi phản hồi có dạng `{ "success": true, "data": ... }` hoặc `{ "succ
 | `POST /api/cards` | manager, staff | 07, 09 | Thêm/cập nhật thẻ. Body `{ uid, cardType: "resident"\|"guest", ownerName, licensePlate, phone, apartment, status, expiresAt? }`. Nhân viên chỉ cấp được thẻ khách |
 | `PATCH /api/cards/:uid/toggle` | manager | 06, 08 | Khóa ↔ mở khóa (thẻ khách đã thu hồi → kích hoạt lại) |
 | `DELETE /api/cards/:uid` | manager | 06, 08 | Xóa thẻ |
-| `GET /api/reports/summary` | manager | 13 | Query `from`, `to` (ms, mặc định 30 ngày). Trả `traffic`, `cards`, `occupancy`, `daily`, `hourly` |
+| `GET /api/reports/summary` | manager | 13 | Query `from`, `to` (ms, mặc định 30 ngày). Trả `traffic` (có `avgDurationMs`: thời gian gửi trung bình), `cards`, `occupancy`, `daily`, `hourly` |
 | `GET /api/users` | admin | 14 | Danh sách tài khoản |
 | `POST /api/users` | admin | 14, 15 | Body `{ fullName, email, password (≥8), role }` |
 | `PATCH /api/users/:uid` | admin | 14, 15 | Body có thể gồm `fullName`, `role` (admin/manager/staff), `status` (active/locked). Không tự khóa/tự hạ quyền |

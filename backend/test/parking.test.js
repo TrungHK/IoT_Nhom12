@@ -70,8 +70,12 @@ test('MQTT quẹt thẻ cư dân: vào, chống quẹt lặp, ra', async () => {
 test('MQTT thẻ khách: tự thu hồi khi xe ra và cập nhật whitelist', async () => {
   reset();
   await handleMessage(TOPICS.rfidEvent, { gate: 'entry', uid: 'GUEST001' });
+  const before = Date.now();
   await handleMessage(TOPICS.rfidEvent, { gate: 'exit', uid: 'GUEST001' });
-  assert.equal((await read('parking/cards/GUEST001')).status, 'returned');
+  const guest = await read('parking/cards/GUEST001');
+  assert.equal(guest.status, 'returned');
+  assert.ok(guest.updatedAt >= before);
+  assert.equal(guest.updatedBy, 'Hệ thống');
   const whitelist = sent(TOPICS.cardsSync).at(-1);
   assert.ok(!whitelist.uids.includes('GUEST001'));
   assert.ok(whitelist.uids.includes('E34B192A'));

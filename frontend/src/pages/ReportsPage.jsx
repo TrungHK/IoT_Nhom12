@@ -151,7 +151,8 @@ export default function ReportsPage() {
     { label: 'Lượt xe vào', value: traffic.entries ?? 0, color: SERIES.entries.color },
     { label: 'Lượt xe ra', value: traffic.exits ?? 0, color: SERIES.exits.color },
     { label: 'Lượt bị từ chối', value: traffic.rejected ?? 0, color: SERIES.rejected.color },
-    { label: 'Thời gian gửi trung bình', value: traffic.avgDurationMinutes ? formatDuration(traffic.avgDurationMinutes * 60000) : '---' },
+    // formatDuration: chưa có lượt ra → "---", dưới 1 phút → "Dưới 1 phút"
+    { label: 'Thời gian gửi trung bình', value: formatDuration(traffic.avgDurationMs) },
     { label: 'Giờ cao điểm (lượt vào)', value: traffic.peakHour === null || traffic.peakHour === undefined ? '---' : `${traffic.peakHour}:00 – ${traffic.peakHour + 1}:00` },
     { label: 'Đang lấp đầy', value: `${occupied}/${occupancy.totalSlots} chỗ` }
   ];
