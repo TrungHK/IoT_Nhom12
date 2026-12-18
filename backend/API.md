@@ -18,7 +18,10 @@ npm test           # 16 kiểm thử, không cần Firebase/MQTT
 
 - **Không có `serviceAccountKey.json`** → backend dùng CSDL tạm trong RAM có sẵn dữ liệu mẫu (3 thẻ, 3 tài khoản demo).
   Đủ để làm frontend và demo; dữ liệu mất khi tắt server. `GET /health` cho biết đang dùng `memory` hay `firebase`.
-- **Dùng Firebase** (làm một lần cho cả nhóm):
+- **Firebase của nhóm đã có sẵn:** dự án `smart-parking-nhom12`, database ở Singapore, đã đẩy rules, nạp dữ liệu mẫu và bật Email/Password
+  (`firebase.json`, `.firebaserc` ở thư mục gốc). Mỗi máy chỉ cần bước 5 (file key, xin chủ dự án gửi riêng, không qua git)
+  và bước 6 (Web API Key). Sửa rules xong thì chạy `npx firebase-tools deploy --only database` ở thư mục gốc.
+- **Dựng Firebase từ đầu** (chỉ khi làm dự án mới):
   1. Firebase Console → tạo Realtime Database → chép đúng URL của database vào `FIREBASE_DATABASE_URL` trong `.env`
      (database ở Singapore có dạng `https://<tên>-default-rtdb.asia-southeast1.firebasedatabase.app`).
   2. Realtime Database → Rules: dán nội dung [`cloud/database.rules.json`](../cloud/database.rules.json). Rules chặn mọi truy cập
