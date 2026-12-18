@@ -3,3 +3,7 @@ serviceAccountKey.json
 *-firebase-adminsdk-*.json
 .env.local
 npm-debug.log*
+pnpm-debug.log*
+
+# Thư viện cài bằng `npm install` / `pnpm install` – không commit (nặng, dễ conflict)
+node_modules/

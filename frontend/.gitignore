@@ -1,3 +1,7 @@
 # Biến môi trường riêng của từng máy (vd: VITE_FIREBASE_API_KEY) – không commit
 .env.local
 *.local
+npm-debug.log*
+
+# Thư viện cài bằng `npm install` – không commit (nặng, dễ conflict)
+node_modules/
