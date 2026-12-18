@@ -46,7 +46,9 @@ async function summary(req, res) {
     }
   }
   const peak = hourly.reduce((best, h) => (h.entries > best.entries ? h : best), hourly[0]);
-  traffic.avgDurationMinutes = durationCount ? Math.round(durationTotal / durationCount / 60000) : 0;
+  // Trả cả ms: làm tròn ra phút thì thời gian gửi dưới 30 giây thành 0, web hiểu nhầm là "chưa có dữ liệu"
+  traffic.avgDurationMs = durationCount ? Math.round(durationTotal / durationCount) : 0;
+  traffic.avgDurationMinutes = Math.round(traffic.avgDurationMs / 60000);
   traffic.peakHour = peak.entries > 0 ? peak.hour : null;
 
   const cards = { resident: 0, guest: 0, active: 0, blocked: 0, returned: 0, inside: 0 };

@@ -4,45 +4,65 @@
       "availableSlots": 4,
       "totalSlots": 4,
       "slots": [
-        { "id": 1, "isOccupied": false, "distance": 120.5 },
-        { "id": 2, "isOccupied": false, "distance": 115.0 },
-        { "id": 3, "isOccupied": false, "distance": 130.2 },
-        { "id": 4, "isOccupied": false, "distance": 125.8 }
+        {
+          "id": 1,
+          "isOccupied": false,
+          "distance": 120
+        },
+        {
+          "id": 2,
+          "isOccupied": false,
+          "distance": 120
+        },
+        {
+          "id": 3,
+          "isOccupied": false,
+          "distance": 120
+        },
+        {
+          "id": 4,
+          "isOccupied": false,
+          "distance": 120
+        }
       ],
-      "updatedAt": 1732520000000
+      "updatedAt": 1765990800000
     },
     "cards": {
       "E34B192A": {
         "uid": "E34B192A",
-        "ownerName": "Nguyễn Văn A",
+        "cardType": "resident",
+        "ownerName": "Nguyễn Văn An",
         "licensePlate": "29A-123.45",
         "phone": "0912345678",
+        "apartment": "P1204 - Tòa A",
         "status": "active",
-        "createdAt": 1732520000000
+        "inside": false,
+        "createdAt": 1765990800000,
+        "updatedAt": 1765990800000
       },
       "A18C339F": {
         "uid": "A18C339F",
-        "ownerName": "Trần Thị B",
+        "cardType": "resident",
+        "ownerName": "Trần Thị Bình",
         "licensePlate": "30E-888.88",
         "phone": "0987654321",
+        "apartment": "P0802 - Tòa B",
         "status": "active",
-        "createdAt": 1732520000000
-      }
-    },
-    "logs": {
-      "-OInitSample01": {
-        "gate": "entry",
-        "uid": "E34B192A",
-        "timestamp": 1732520100000,
-        "action": "IN"
-      }
-    },
-    "commands": {
-      "barrier": {
-        "gate": "entry",
-        "action": "CLOSE",
-        "triggerAt": 1732520000000,
-        "by": "system"
+        "inside": false,
+        "createdAt": 1765990800000,
+        "updatedAt": 1765990800000
+      },
+      "GUEST001": {
+        "uid": "GUEST001",
+        "cardType": "guest",
+        "ownerName": "Khách vãng lai #01",
+        "licensePlate": "29H-567.89",
+        "phone": "",
+        "apartment": "",
+        "status": "active",
+        "inside": false,
+        "createdAt": 1765990800000,
+        "updatedAt": 1765990800000
       }
     }
   }

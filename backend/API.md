@@ -11,15 +11,26 @@ ESP32 ──MQTT──► bridgeService ──► Firebase RTDB ◄── REST A
 
 ```bash
 cd backend
-npm install
+npm install        # hoặc: pnpm install – node_modules không có trên git, mỗi máy tự cài
 npm start          # hoặc: npm run dev (tự khởi động lại khi sửa code)
-npm test           # 16 kiểm thử, không cần Firebase/MQTT
+npm test           # 17 kiểm thử, không cần Firebase/MQTT
 ```
 
 - **Không có `serviceAccountKey.json`** → backend dùng CSDL tạm trong RAM có sẵn dữ liệu mẫu (3 thẻ, 3 tài khoản demo).
   Đủ để làm frontend và demo; dữ liệu mất khi tắt server. `GET /health` cho biết đang dùng `memory` hay `firebase`.
-- **Dùng Firebase:** tải service account (Firebase Console → Project settings → Service accounts) về
-  `backend/serviceAccountKey.json` (đã có trong `.gitignore`, không commit) và đặt `FIREBASE_DATABASE_URL` trong `.env`.
+- **Firebase của nhóm đã có sẵn:** dự án `smart-parking-nhom12`, database ở Singapore, đã đẩy rules, nạp dữ liệu mẫu và bật Email/Password
+  (`firebase.json`, `.firebaserc` ở thư mục gốc). Mỗi máy chỉ cần bước 5 (file key, xin chủ dự án gửi riêng, không qua git)
+  và bước 6 (Web API Key). Sửa rules xong thì chạy `npx firebase-tools deploy --only database` ở thư mục gốc.
+- **Dựng Firebase từ đầu** (chỉ khi làm dự án mới):
+  1. Firebase Console → tạo Realtime Database → chép đúng URL của database vào `FIREBASE_DATABASE_URL` trong `.env`
+     (database ở Singapore có dạng `https://<tên>-default-rtdb.asia-southeast1.firebasedatabase.app`).
+  2. Realtime Database → Rules: dán nội dung [`cloud/database.rules.json`](../cloud/database.rules.json). Rules chặn mọi truy cập
+     trực tiếp, chỉ backend (Admin SDK) đọc/ghi được – web và ESP32 luôn đi qua REST API / MQTT.
+  3. (Tùy chọn) Realtime Database → ⋮ → Import JSON: [`cloud/initial_data.json`](../cloud/initial_data.json) để có 3 thẻ mẫu.
+  4. Authentication → Sign-in method → bật **Email/Password**.
+  5. Project settings → Service accounts → Generate new private key → lưu thành `backend/serviceAccountKey.json`
+     (đã có trong `.gitignore`, không commit).
+  6. Frontend: Project settings → General → Web API Key → ghi vào `frontend/.env.local` (`VITE_FIREBASE_API_KEY=...`).
 - **Tạo tài khoản quản trị đầu tiên (Firebase):** tạo user trong Firebase Console → Authentication, chép UID,
   rồi thêm vào Realtime Database nút `parking/users/<UID>` = `{ "email": "...", "fullName": "...", "role": "admin", "status": "active" }`.
   Các tài khoản sau tạo trên web (UC14).
@@ -52,7 +63,7 @@ Mọi phản hồi có dạng `{ "success": true, "data": ... }` hoặc `{ "succ
 | `POST /api/cards` | manager, staff | 07, 09 | Thêm/cập nhật thẻ. Body `{ uid, cardType: "resident"\|"guest", ownerName, licensePlate, phone, apartment, status, expiresAt? }`. Nhân viên chỉ cấp được thẻ khách |
 | `PATCH /api/cards/:uid/toggle` | manager | 06, 08 | Khóa ↔ mở khóa (thẻ khách đã thu hồi → kích hoạt lại) |
 | `DELETE /api/cards/:uid` | manager | 06, 08 | Xóa thẻ |
-| `GET /api/reports/summary` | manager | 13 | Query `from`, `to` (ms, mặc định 30 ngày). Trả `traffic`, `cards`, `occupancy`, `daily`, `hourly` |
+| `GET /api/reports/summary` | manager | 13 | Query `from`, `to` (ms, mặc định 30 ngày). Trả `traffic` (có `avgDurationMs`: thời gian gửi trung bình), `cards`, `occupancy`, `daily`, `hourly` |
 | `GET /api/users` | admin | 14 | Danh sách tài khoản |
 | `POST /api/users` | admin | 14, 15 | Body `{ fullName, email, password (≥8), role }` |
 | `PATCH /api/users/:uid` | admin | 14, 15 | Body có thể gồm `fullName`, `role` (admin/manager/staff), `status` (active/locked). Không tự khóa/tự hạ quyền |

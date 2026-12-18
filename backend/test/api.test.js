@@ -139,8 +139,8 @@ test('UC13: báo cáo thống kê', async () => {
 
   const report = (await call('GET', '/api/reports/summary', { role: 'manager' })).body.data;
   assert.deepEqual(
-    { ...report.traffic, peakHour: undefined },
-    { total: 4, entries: 2, exits: 1, rejected: 1, residents: 1, guests: 1, avgDurationMinutes: 0, peakHour: undefined }
+    { ...report.traffic, peakHour: undefined, avgDurationMs: undefined },
+    { total: 4, entries: 2, exits: 1, rejected: 1, residents: 1, guests: 1, avgDurationMinutes: 0, peakHour: undefined, avgDurationMs: undefined }
   );
   assert.equal(report.hourly.reduce((sum, h) => sum + h.entries, 0), 2);
   assert.equal(report.daily.length, 1);
@@ -148,6 +148,17 @@ test('UC13: báo cáo thống kê', async () => {
   assert.equal(report.cards.inside, 1);
   assert.equal(report.occupancy.totalSlots, 4);
   assert.equal((await call('GET', '/api/reports/summary?from=10&to=5', { role: 'manager' })).status, 400);
+});
+
+test('UC13: thời gian gửi trung bình dưới 1 phút vẫn được tính', async () => {
+  // Hai lượt ra 20 giây và 30 giây ở một khoảng thời gian riêng (không lẫn với các test khác)
+  const logs = getDb().ref('parking/logs');
+  await logs.push({ gate: 'exit', result: 'SUCCESS', cardType: 'guest', durationMs: 20000, timestamp: 1000 });
+  await logs.push({ gate: 'exit', result: 'SUCCESS', cardType: 'guest', durationMs: 30000, timestamp: 2000 });
+  const { traffic } = (await call('GET', '/api/reports/summary?from=0&to=5000', { role: 'manager' })).body.data;
+  assert.equal(traffic.exits, 2);
+  assert.equal(traffic.avgDurationMs, 25000);
+  assert.equal(traffic.avgDurationMinutes, 0);
 });
 
 test('UC14/UC15: quản trị viên tạo, đổi vai trò, khóa, xóa tài khoản', async () => {
