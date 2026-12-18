@@ -188,7 +188,7 @@ export default function GateOperationsPage() {
                     )}
                   </div>
                 )}
-                {result.reason === 'PLATE_MISMATCH' && (
+                {['PLATE_MISMATCH', 'PLATE_HOLD'].includes(result.reason) && (
                   <div className="text-small">Đối chiếu ảnh trong khung cảnh báo phía trên trước khi cho xe ra.</div>
                 )}
                 {result.reason && <div className="text-small mono">{result.reason}</div>}

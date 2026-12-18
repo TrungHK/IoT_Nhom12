@@ -127,13 +127,53 @@ test('Xe ra khác biển lúc vào: chặn, chờ nhân viên kiểm tra rồi c
   const result = published.find((m) => m.topic === TOPICS.rfidResult).payload;
   assert.equal(result.reason, 'PLATE_MISMATCH');
   assert.equal(result.plate, '51G-678.90');
+  const hold = (await read('parking/cards/E34B192A')).plateHold;
+  assert.equal(hold.plate, '51G67890', 'thẻ được đánh dấu giữ xe để web hiện cảnh báo');
+  assert.equal(hold.snapshot, blocked.log.snapshot);
 
   // Nhân viên đối chiếu tận mắt, bấm "Cho xe ra"
   const override = await swipe('exit', 'E34B192A', { skipPlateCheck: true });
   assert.equal(override.reason, 'OK_EXIT');
   assert.equal(override.log.plateCheck, 'OVERRIDDEN');
   assert.ok(barrierOpened('exit'));
-  assert.equal((await read('parking/cards/E34B192A')).inside, false);
+  const after = await read('parking/cards/E34B192A');
+  assert.equal(after.inside, false);
+  assert.equal(after.plateHold, undefined, 'hết giữ xe');
+});
+
+test('Xe đang bị giữ: che biển, OCR lỗi hay tắt camera rồi quẹt lại vẫn không ra được', async () => {
+  await reset();
+  cameraImage.entry = '29A-123.45';
+  await swipe('entry', 'E34B192A');
+  cameraImage.exit = '51G-678.90';
+  assert.equal((await swipe('exit', 'E34B192A')).reason, 'PLATE_MISMATCH');
+
+  published = [];
+  cameraImage.exit = 'XE KHONG BIEN'; // che biển số → không đọc được
+  const covered = await swipe('exit', 'E34B192A');
+  assert.equal(covered.allowed, false);
+  assert.equal(covered.reason, 'PLATE_HOLD');
+  assert.equal(covered.log.plateCheck, 'UNREADABLE');
+  assert.ok(!barrierOpened('exit'));
+
+  delete cameraImage.exit; // camera không gửi ảnh
+  assert.equal((await swipe('exit', 'E34B192A')).reason, 'PLATE_HOLD');
+
+  await getDb().ref('parking/cameras/exit').update({ lastSeen: 0 }); // camera cổng ra mất hẳn
+  const noCamera = await swipe('exit', 'E34B192A');
+  assert.equal(noCamera.reason, 'PLATE_HOLD');
+  assert.equal(noCamera.log.plateCheck, undefined, 'không có camera thì không chụp');
+  assert.ok(!barrierOpened('exit'));
+  assert.equal((await read('parking/cards/E34B192A')).inside, true);
+
+  // Lần đầu OCR đọc nhầm, quẹt lại camera đọc đúng biển lúc vào → cho ra, hết giữ
+  await handleMessage(TOPICS.cameraStatus, { gate: 'exit', ipAddress: '192.168.1.61' });
+  cameraImage.exit = '29A-123.45';
+  const matched = await swipe('exit', 'E34B192A');
+  assert.equal(matched.reason, 'OK_EXIT');
+  assert.equal(matched.log.plateCheck, 'MATCH');
+  assert.ok(barrierOpened('exit'));
+  assert.equal((await read('parking/cards/E34B192A')).plateHold, undefined);
 });
 
 test('OCR đọc sai 1 ký tự, ảnh mờ, camera không gửi ảnh, OCR tắt: vẫn cho xe ra, ghi chú để kiểm tra', async () => {
@@ -206,5 +246,21 @@ test('API camera: gửi ảnh bằng khóa camera, xem ảnh cần đăng nhập
     assert.equal(devices.data.ocrOnline, true);
   } finally {
     delete process.env.CAMERA_API_KEY;
+  }
+});
+
+test('Chưa đặt CAMERA_API_KEY: chạy thử thì nhận ảnh, production thì từ chối', async () => {
+  await reset();
+  const upload = () =>
+    fetch(`${apiUrl}/api/camera/entry/snapshot`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: Buffer.from('29A-123.45') });
+  const saved = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'development';
+    assert.equal((await upload()).status, 201);
+    process.env.NODE_ENV = 'production';
+    assert.equal((await upload()).status, 503);
+  } finally {
+    process.env.NODE_ENV = saved;
+    if (saved === undefined) delete process.env.NODE_ENV;
   }
 });

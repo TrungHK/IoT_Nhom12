@@ -1,7 +1,7 @@
 # Firmware ESP32-CAM – chụp biển số ở cổng
 
 Mỗi cổng (vào, ra) một board **AI-Thinker ESP32-CAM** (camera OV2640). Camera chỉ chụp và gửi ảnh;
-đọc biển số (OCR) và so biển vào/ra do backend + `ocr-service` làm. Firmware chính (`firmware/`) không cần sửa gì.
+đọc biển số (OCR) và so biển vào/ra do backend + `ocr-service` làm. Firmware chính (`firmware/`) cần **bỏ việc tự mở thanh chắn khi quẹt thẻ** (chỉ mở khi nhận `cmd/barrier`), nếu không xe lệch biển vẫn ra được – xem mục *Camera biển số* trong `backend/API.md`.
 
 ```
 backend ──MQTT smartparking/cmd/capture { gate, requestId }──► ESP32-CAM (đúng cổng)

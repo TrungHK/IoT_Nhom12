@@ -49,7 +49,7 @@ export const PLATE_CHECKS = {
   UNREADABLE: { label: 'Không đọc được biển', badge: 'badge-warning' },
   NO_REFERENCE: { label: 'Không có biển để so', badge: 'badge-muted' },
   NO_IMAGE: { label: 'Camera không gửi ảnh', badge: 'badge-warning' },
-  OCR_OFFLINE: { label: 'Dịch vụ OCR chưa chạy', badge: 'badge-warning' },
+  OCR_OFFLINE: { label: 'OCR không phản hồi', badge: 'badge-warning' }, // dịch vụ tắt hoặc đọc quá OCR_TIMEOUT_MS
   OVERRIDDEN: { label: 'Nhân viên đã kiểm tra', badge: 'badge-info' }
 };
 

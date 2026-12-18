@@ -128,6 +128,9 @@ Chi tiết API, MQTT và cách nối Firebase: xem [backend/API.md](backend/API.
 ### 4. Camera biển số (tùy chọn)
 Chụp biển số khi xe vào và xe ra, đọc bằng OCR, so sánh 2 biển: khác nhau thì **không mở cổng ra** và báo nhân viên
 trên trang *Vận hành cổng* (kèm ảnh lúc vào/lúc ra). Không có camera thì hệ thống vẫn chạy như cũ.
+> ⚠️ Firmware ESP32 chính hiện vẫn tự mở thanh chắn ngay khi quẹt thẻ, nên việc chặn xe (thẻ không hợp lệ, lệch biển số) chưa có
+> tác dụng trên phần cứng thật. Cần bỏ `openEntryBarrier()` / `openExitBarrier()` sau khi gửi `rfid/event` trong `firmware/src/main.cpp`
+> để chỉ mở cổng khi backend gửi `cmd/barrier`.
 1. Chạy dịch vụ OCR trên máy chạy backend: xem [ocr-service/README.md](ocr-service/README.md).
 2. Nạp ESP32-CAM cho từng cổng: xem [camera-firmware/README.md](camera-firmware/README.md).
    Chưa có board thì thử bằng camera giả với ảnh mẫu: `npm run camera` trong `backend/`.

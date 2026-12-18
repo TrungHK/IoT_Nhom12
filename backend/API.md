@@ -13,7 +13,7 @@ ESP32 ──MQTT──► bridgeService ──► Firebase RTDB ◄── REST A
 cd backend
 npm install        # hoặc: pnpm install – node_modules không có trên git, mỗi máy tự cài
 npm start          # hoặc: npm run dev (tự khởi động lại khi sửa code)
-npm test           # 27 kiểm thử, không cần Firebase/MQTT/OCR
+npm test           # 29 kiểm thử, không cần Firebase/MQTT/OCR
 ```
 
 - **Không có `serviceAccountKey.json`** → backend dùng CSDL tạm trong RAM có sẵn dữ liệu mẫu (3 thẻ, 3 tài khoản demo).
@@ -87,6 +87,7 @@ Vai trò theo sơ đồ Use Case: **quản lý** UC01–09, UC13 · **nhân viê
 | vào | Hợp lệ | `OK_ENTRY` | Mời xe vào |
 | ra | Xe đang trong bãi (kể cả thẻ vừa bị khóa) | `OK_EXIT` | Mời xe ra |
 | ra | Cổng có camera, biển chụp lúc ra khác hẳn biển lúc vào | `PLATE_MISMATCH` | Biển số xe ra khác lúc vào |
+| ra | Xe đang bị giữ vì lệch biển, quẹt lại mà camera chưa đọc ra biển khớp (che biển, ảnh mờ, camera/OCR lỗi) | `PLATE_HOLD` | Xe đang bị giữ, chờ nhân viên kiểm tra |
 
 Khi xe ra: lịch sử có `durationMs` (thời gian gửi xe); **thẻ khách tự chuyển sang `returned`** (thu hồi).
 
@@ -102,17 +103,23 @@ Quẹt thẻ hợp lệ ─► backend ──MQTT cmd/capture { gate, requestId 
                      │ lưu ảnh (data/snapshots) ─► ocr-service ─► src/plate.js ghép thành biển số VN
                      ▼
    cổng vào: lưu biển vào thẻ (entryPlate), so với biển đăng ký (chỉ ghi chú)
-   cổng ra:  so với entryPlate ─► khớp: mở cổng · khác hẳn: PLATE_MISMATCH, không mở, web báo nhân viên
+   cổng ra:  so với entryPlate ─► khớp: mở cổng · khác hẳn: PLATE_MISMATCH, không mở, giữ xe, web báo nhân viên
 ```
 
 - Chỉ cổng có **camera online** (gửi `camera/status` trong 45 giây gần nhất) mới chụp. Không có camera thì mọi thứ chạy như cũ.
-- Chậm thêm khoảng 2–3 giây mỗi lượt (chụp + gửi ảnh + OCR ~2 giây trên CPU laptop).
+- Chậm thêm khoảng 2–4 giây mỗi lượt (chụp + gửi ảnh + OCR trên CPU laptop).
 - `src/plate.js` sửa lỗi OCR hay gặp theo vị trí trên biển VN (2 số tỉnh, chữ sê-ri, các số), ghép biển 2 dòng,
-  bỏ chữ khác trong ảnh. Thử trên 32 ảnh biển số tự tạo (800x600, có nghiêng, mờ, nhiễu): đọc đúng 32/32.
+  bỏ chữ khác trong ảnh. Thử trên 37 ảnh biển số tự tạo (800x600, có nghiêng, mờ, nhiễu): đọc đúng 37/37.
   Ảnh thật sẽ kém hơn: đặt camera thẳng, gần biển số, đủ sáng.
 - Lệch **1 ký tự** coi là gần khớp (`SIMILAR`, thường do OCR đọc sai) nên vẫn cho ra; lệch từ 2 ký tự mới chặn.
-- Ảnh mờ, camera không gửi ảnh, OCR tắt → **vẫn cho xe ra**, ghi chú vào lịch sử để kiểm tra sau (không để hỏng camera làm kẹt cổng).
-- Xe bị chặn: trang *Vận hành cổng* hiện ảnh lúc vào/lúc ra; nhân viên đối chiếu rồi bấm cho ra (`skipPlateCheck`).
+- Ảnh mờ, camera không gửi ảnh, OCR tắt hoặc quá chậm → **vẫn cho xe ra**, ghi chú vào lịch sử để kiểm tra sau
+  (không để hỏng camera làm kẹt cổng).
+- Xe bị chặn vì lệch biển thì thẻ được đánh dấu **giữ xe** (`plateHold`): quẹt lại chỉ ra được khi camera đọc ra biển
+  khớp lúc vào. Che biển, ảnh mờ, camera/OCR lỗi lúc đó đều bị từ chối (`PLATE_HOLD`) – không lách được bằng cách quẹt lại.
+- Xe bị giữ: trang *Vận hành cổng* hiện ảnh lúc vào/lúc ra cho tới khi xử lý xong; nhân viên đối chiếu rồi bấm cho ra (`skipPlateCheck`).
+- ⚠️ Chặn xe chỉ có tác dụng khi firmware ESP32 **chỉ mở thanh chắn khi nhận `cmd/barrier`**. `firmware/src/main.cpp` hiện
+  vẫn tự gọi `openEntryBarrier()` / `openExitBarrier()` ngay sau khi gửi `rfid/event` (cổng ra mở với mọi thẻ) – cần bỏ 2 lệnh
+  đó để backend quyết định mở cổng (xem *Lưu ý cho firmware* bên dưới).
 
 `plateCheck` trong lịch sử:
 
@@ -121,7 +128,7 @@ Quẹt thẻ hợp lệ ─► backend ──MQTT cmd/capture { gate, requestId 
 | `MATCH` / `SIMILAR` / `MISMATCH` | Khớp / lệch 1 ký tự / khác hẳn (cổng vào: so với biển đăng ký của thẻ; cổng ra: so với biển lúc vào) |
 | `UNREADABLE` | Có ảnh nhưng không đọc ra biển số |
 | `NO_REFERENCE` | Không có biển để so (thẻ chưa đăng ký biển, hoặc lúc vào không đọc được) |
-| `NO_IMAGE` / `OCR_OFFLINE` | Camera không gửi ảnh kịp `CAMERA_TIMEOUT_MS` / dịch vụ OCR không chạy |
+| `NO_IMAGE` / `OCR_OFFLINE` | Camera không gửi ảnh kịp `CAMERA_TIMEOUT_MS` / dịch vụ OCR không chạy hoặc đọc quá `OCR_TIMEOUT_MS` |
 | `OVERRIDDEN` | Nhân viên đã đối chiếu và cho xe ra |
 
 Thử không cần ESP32-CAM (backend + `ocr-service` đang chạy, cùng broker):
@@ -152,7 +159,9 @@ Broker công cộng (`broker.emqx.io`) ai cũng gửi được tin: nên đổi 
 **Lưu ý cho firmware:**
 
 1. Khi quẹt thẻ, ESP32 chỉ gửi `rfid/event`, **không tự mở cổng**. Backend kiểm tra thẻ rồi gửi `cmd/barrier` `OPEN`
-   (firmware hiện tại đã xử lý lệnh này) và `rfid/result` để hiển thị LCD.
+   (firmware hiện tại đã xử lý lệnh này) và `rfid/result` để hiển thị LCD. **Cần sửa:** `firmware/src/main.cpp` hiện vẫn tự
+   gọi `openEntryBarrier()` (khi còn chỗ) và `openExitBarrier()` (mọi thẻ) ngay sau khi gửi `rfid/event` – bỏ 2 lệnh này thì
+   thẻ không hợp lệ và xe lệch biển số mới thật sự bị chặn; cổng vẫn mở nhờ `cmd/barrier` từ backend.
 2. LCD 16x2 không hiện được tiếng Việt có dấu: dùng `reason` để chọn câu hiển thị.
 3. Tùy chọn: lưu `sync/cards` vào bộ nhớ để tự quyết khi mất kết nối backend.
 4. Backend bỏ qua lần quẹt lặp cùng thẻ, cùng cổng trong 3 giây.
@@ -174,7 +183,8 @@ parking/
   device            { lastSeen, ipAddress, wifiRssi, rfidEntryStatus, ... }   ← ESP32
   cards/{UID}       { uid, cardType, ownerName, licensePlate, phone, apartment,
                       status: active|blocked|returned, expiresAt, inside, lastEntryAt, lastExitAt,
-                      entryPlate, entrySnapshot (biển + ảnh lúc vào của lượt đang gửi), ... }
+                      entryPlate, entrySnapshot (biển + ảnh lúc vào của lượt đang gửi),
+                      plateHold { at, plate, snapshot } (xe đang bị giữ vì lệch biển), ... }
   logs/{pushId}     { gate, uid, action: IN|OUT, result: SUCCESS|DENIED, reason, message, cardType,
                       ownerName, licensePlate, durationMs, source: rfid|web|manual, by, timestamp,
                       plate, plateConfidence, plateText, snapshot, plateCheck, expectedPlate, entrySnapshot }  ← có camera
