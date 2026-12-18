@@ -4,8 +4,8 @@ import { apiClient } from '../services/apiClient';
 import ColumnChart from '../components/charts/ColumnChart';
 import Notice from '../components/common/Notice';
 import {
-  CARD_TYPE_LABELS, DAY_MS, GATE_LABELS, SOURCE_LABELS,
-  downloadCsv, formatDateTime, formatDuration, fromDateInput, toDateInput
+  CARD_TYPE_LABELS, DAY_MS, GATE_LABELS, PLATE_CHECKS, SOURCE_LABELS,
+  downloadCsv, formatDateTime, formatDuration, formatPlate, fromDateInput, toDateInput
 } from '../utils/format';
 
 // Màu đi theo thực thể và giữ cố định trên mọi biểu đồ (đã kiểm tra tương phản và phân biệt khi mù màu trên nền tối)
@@ -103,7 +103,7 @@ export default function ReportsPage() {
       }
       downloadCsv(
         `bao-cao-bai-xe_${range.from}_${range.to}.csv`,
-        ['Thời gian', 'Cổng', 'UID thẻ', 'Loại thẻ', 'Chủ xe', 'Biển số', 'Kết quả', 'Chi tiết', 'Thời gian gửi', 'Nguồn', 'Người thao tác'],
+        ['Thời gian', 'Cổng', 'UID thẻ', 'Loại thẻ', 'Chủ xe', 'Biển số', 'Biển số camera', 'Kiểm tra biển số', 'Kết quả', 'Chi tiết', 'Thời gian gửi', 'Nguồn', 'Người thao tác'],
         logs.map((log) => [
           formatDateTime(log.timestamp),
           GATE_LABELS[log.gate] || log.gate,
@@ -111,6 +111,8 @@ export default function ReportsPage() {
           CARD_TYPE_LABELS[log.cardType] || '',
           log.ownerName,
           log.licensePlate,
+          formatPlate(log.plate),
+          PLATE_CHECKS[log.plateCheck]?.label || '',
           log.result === 'DENIED' ? 'Từ chối' : 'Thành công',
           log.message,
           log.gate === 'exit' ? formatDuration(log.durationMs) : '',

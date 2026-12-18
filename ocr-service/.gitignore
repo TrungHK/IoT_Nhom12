@@ -1,0 +1,4 @@
+# Môi trường Python của từng máy – không commit
+.venv/
+venv/
+__pycache__/

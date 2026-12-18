@@ -1,22 +1,26 @@
 import React, { useState } from 'react';
-import { ScanLine, DoorOpen, CheckCircle2, AlertCircle, ShieldAlert } from 'lucide-react';
+import { ScanLine, DoorOpen, CheckCircle2, AlertCircle, ShieldAlert, Camera } from 'lucide-react';
 import { useParking } from '../context/ParkingContext';
 import LogTable from '../components/LogTable';
 import Notice, { useNotice } from '../components/common/Notice';
-import { GATE_LABELS } from '../utils/format';
+import { PlateCheckBadge, PlateComparison, SnapshotModal } from '../components/PlateCamera';
+import { GATE_LABELS, formatPlate, formatTime } from '../utils/format';
 
 const BARRIER_LABELS = { OPEN: 'ĐANG MỞ', CLOSED: 'ĐANG ĐÓNG', CLOSE: 'ĐANG ĐÓNG' };
 
 // UC10: xác thực thẻ RFID · UC11: ghi nhận xe vào/ra – backend kiểm tra thẻ, ghi lịch sử và mở cổng
 export default function GateOperationsPage() {
-  const { cards, devices, parkingStatus, recentLogs, verifyCard, triggerBarrier } = useParking();
+  const { cards, devices, parkingStatus, recentLogs, plateAlerts, verifyCard, triggerBarrier } = useParking();
   const [gate, setGate] = useState('entry');
   const [uid, setUid] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState(null);
   const [manual, setManual] = useState({ licensePlate: '', note: '' });
   const [sentGate, setSentGate] = useState('');
+  const [releasing, setReleasing] = useState('');
+  const [viewing, setViewing] = useState(null);
   const barrierNotice = useNotice();
+  const alertNotice = useNotice();
 
   const quickUids = Object.values(cards)
     .filter((c) => c.status === 'active')
@@ -50,10 +54,69 @@ export default function GateOperationsPage() {
     }
   };
 
+  // Nhân viên đã ra đối chiếu xe với ảnh lúc vào: cho xe ra (không chụp lại) và ghi lịch sử
+  const handleRelease = async (log) => {
+    setReleasing(log.uid);
+    const released = await alertNotice.run(
+      () => verifyCard('exit', log.uid, { skipPlateCheck: true }),
+      `Đã cho xe thẻ ${log.uid} ra và ghi vào lịch sử`
+    );
+    // Ô kết quả bên dưới đang báo "lệch biển" của chính thẻ này → không còn đúng nữa
+    if (released) setResult((prev) => (prev?.log?.uid === log.uid ? null : prev));
+    setReleasing('');
+  };
+
   const card = result?.card;
+  const camera = result?.log?.plateCheck ? result.log : null;
 
   return (
     <div className="stack-lg">
+      <SnapshotModal log={viewing} onClose={() => setViewing(null)} />
+
+      {(plateAlerts.length > 0 || alertNotice.notice) && (
+        <div className="card card-alert">
+          <div className="card-header">
+            <div>
+              <div className="card-title">
+                <Camera size={20} color="#ef4444" />
+                <span>Cảnh báo lệch biển số – xe đang bị giữ ở cổng ra</span>
+              </div>
+              <div className="card-subtitle">
+                Biển chụp lúc ra khác biển lúc vào nên cổng chưa mở. Ra đối chiếu xe với ảnh lúc vào:
+                đúng xe (camera đọc sai) thì bấm cho xe ra; khác xe thì giữ xe lại và báo quản lý.
+              </div>
+            </div>
+          </div>
+          <div className="stack-lg" style={{ gap: 16 }}>
+            {plateAlerts.map((log) => {
+              const owner = cards[log.uid];
+              return (
+                <div key={log.id} className="plate-alert">
+                  <div className="plate-alert-info">
+                    <div>
+                      <strong className="mono">{log.uid}</strong> · {owner?.ownerName || log.ownerName || 'Chưa rõ chủ xe'}
+                      {' · '}biển đăng ký <span className="mono">{owner?.licensePlate || log.licensePlate || '---'}</span>
+                    </div>
+                    <div className="text-small">
+                      {formatTime(log.timestamp)} · lúc vào <strong className="mono">{formatPlate(log.expectedPlate) || '?'}</strong>
+                      {' → '}lúc ra <strong className="mono">{formatPlate(log.plate) || '?'}</strong>
+                    </div>
+                  </div>
+                  <PlateComparison log={log} />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button className="btn btn-success" disabled={releasing === log.uid} onClick={() => handleRelease(log)}>
+                      <DoorOpen size={16} />
+                      <span>{releasing === log.uid ? 'Đang mở cổng...' : 'Đã kiểm tra đúng xe – cho ra'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            <Notice notice={alertNotice.notice} onClose={alertNotice.clear} />
+          </div>
+        </div>
+      )}
+
       <div className="grid-2">
         <div className="card">
           <div className="card-header">
@@ -113,6 +176,20 @@ export default function GateOperationsPage() {
                   <div className="text-small">
                     {card.uid} · {card.ownerName} · {card.licensePlate || 'không có biển số'}
                   </div>
+                )}
+                {camera && (
+                  <div className="plate-camera">
+                    <span className="text-small">Camera: <strong className="mono">{formatPlate(camera.plate) || 'không đọc được biển'}</strong></span>
+                    <PlateCheckBadge log={camera} />
+                    {camera.snapshot && (
+                      <button type="button" className="link-btn" onClick={() => setViewing(camera)}>
+                        <Camera size={12} /> Xem ảnh
+                      </button>
+                    )}
+                  </div>
+                )}
+                {result.reason === 'PLATE_MISMATCH' && (
+                  <div className="text-small">Đối chiếu ảnh trong khung cảnh báo phía trên trước khi cho xe ra.</div>
                 )}
                 {result.reason && <div className="text-small mono">{result.reason}</div>}
               </div>

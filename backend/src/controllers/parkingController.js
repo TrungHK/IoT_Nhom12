@@ -1,6 +1,7 @@
 const { getDb } = require('../config/firebase');
 const { TOPICS, publish, isConnected } = require('../config/mqtt');
 const { GATES, handleCardSwipe } = require('../services/parkingService');
+const { getCameras, isOcrOnline } = require('../services/cameraService');
 const { httpError, cleanText } = require('../utils');
 
 const ONLINE_TIMEOUT_MS = 30 * 1000; // ESP32 gửi trạng thái mỗi 2 giây; quá 30 giây coi như mất kết nối
@@ -21,6 +22,7 @@ async function getLogs(req, res) {
     throw httpError(400, 'Khoảng thời gian from/to không hợp lệ');
   }
   if (req.query.gate && !GATES.includes(req.query.gate)) throw httpError(400, 'gate phải là entry hoặc exit');
+  const plateCheck = req.query.plateCheck || ''; // VD: MISMATCH – các lượt ra bị chặn vì lệch biển số
 
   let query = getDb().ref('parking/logs').orderByChild('timestamp');
   if (from !== undefined) query = query.startAt(from);
@@ -31,7 +33,8 @@ async function getLogs(req, res) {
   const rows = Object.entries(snapshot.val() || {})
     .map(([id, log]) => ({ id, ...log }))
     .filter((log) => !req.query.gate || log.gate === req.query.gate)
-    .filter((log) => !keyword || [log.uid, log.licensePlate, log.ownerName].some((v) => String(v || '').toLowerCase().includes(keyword)))
+    .filter((log) => !plateCheck || log.plateCheck === plateCheck)
+    .filter((log) => !keyword || [log.uid, log.licensePlate, log.ownerName, log.plate].some((v) => String(v || '').toLowerCase().includes(keyword)))
     .sort((a, b) => b.timestamp - a.timestamp);
   const start = (page - 1) * limit;
   res.json({
@@ -42,8 +45,15 @@ async function getLogs(req, res) {
 }
 
 // UC10 + UC11: nhân viên nhập UID trên web (đầu đọc hỏng, khách đưa thẻ trực tiếp...)
+// skipPlateCheck: true – nhân viên đã đối chiếu xe tận mắt sau cảnh báo lệch biển số, cho xe ra
 async function verifyCard(req, res) {
-  const result = await handleCardSwipe({ gate: req.body.gate, uid: req.body.uid, source: 'web', by: req.user.email });
+  const result = await handleCardSwipe({
+    gate: req.body.gate,
+    uid: req.body.uid,
+    source: 'web',
+    by: req.user.email,
+    skipPlateCheck: req.body.skipPlateCheck === true
+  });
   res.json({ success: true, data: result });
 }
 
@@ -74,15 +84,22 @@ async function triggerBarrier(req, res) {
   res.json({ success: true, message: `Đã gửi lệnh ${action} tới cổng ${gate === 'entry' ? 'vào' : 'ra'}` });
 }
 
-// UC12: trạng thái thiết bị (ESP32 gửi qua MQTT telemetry/status)
+// UC12: trạng thái thiết bị (ESP32 gửi qua MQTT telemetry/status) + camera biển số và dịch vụ OCR
 async function getDevices(req, res) {
-  const device = (await getDb().ref('parking/device').once('value')).val() || {};
+  const [deviceSnapshot, cameras, ocrOnline] = await Promise.all([
+    getDb().ref('parking/device').once('value'),
+    getCameras(),
+    isOcrOnline()
+  ]);
+  const device = deviceSnapshot.val() || {};
   res.json({
     success: true,
     data: {
       ...device,
       esp32Online: Boolean(device.lastSeen) && Date.now() - device.lastSeen < ONLINE_TIMEOUT_MS,
-      mqttConnected: isConnected()
+      mqttConnected: isConnected(),
+      cameras,
+      ocrOnline
     }
   });
 }

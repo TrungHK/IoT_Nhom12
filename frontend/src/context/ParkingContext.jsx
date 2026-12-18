@@ -7,6 +7,7 @@ import { startOfDay } from '../utils/format';
 const ParkingContext = createContext(null);
 
 const REFRESH_MS = 5000; // ESP32 gửi trạng thái mỗi 2 giây, web hỏi backend mỗi 5 giây
+const PLATE_ALERT_MS = 30 * 60 * 1000; // cảnh báo lệch biển số trong 30 phút gần nhất
 const ONLINE_TIMEOUT_MS = 30000; // giống backend: quá 30 giây không có dữ liệu coi như ESP32 mất kết nối
 const EMPTY_STATUS = { availableSlots: 0, totalSlots: 0, slots: [], updatedAt: 0 };
 
@@ -23,6 +24,7 @@ export const ParkingProvider = ({ children }) => {
   const [cards, setCards] = useState({});
   const [users, setUsers] = useState({});
   const [devices, setDevices] = useState({});
+  const [mismatchLogs, setMismatchLogs] = useState([]);
   const [backendConnected, setBackendConnected] = useState(true);
   const [loaded, setLoaded] = useState(false);
 
@@ -49,7 +51,14 @@ export const ParkingProvider = ({ children }) => {
         loadCards()
       );
     }
-    if (role === ROLES.STAFF) tasks.push(apiClient.getDevices().then((res) => setDevices(res.data || {})));
+    if (role === ROLES.STAFF) {
+      tasks.push(
+        apiClient.getDevices().then((res) => setDevices(res.data || {})),
+        // Lượt xe ra bị chặn vì biển số khác lúc vào – nhân viên cần ra kiểm tra
+        apiClient.getParkingLogs({ plateCheck: 'MISMATCH', from: Date.now() - PLATE_ALERT_MS, limit: 10 })
+          .then((res) => setMismatchLogs(res.data || []))
+      );
+    }
     if (role === ROLES.ADMIN) tasks.push(loadUsers());
 
     const failed = (await Promise.allSettled(tasks)).find((result) => result.status === 'rejected');
@@ -65,6 +74,7 @@ export const ParkingProvider = ({ children }) => {
     setCards({});
     setUsers({});
     setDevices({});
+    setMismatchLogs([]);
     if (!role) return undefined;
     refresh();
     if (!isOperator) return undefined;
@@ -86,6 +96,12 @@ export const ParkingProvider = ({ children }) => {
 
   const esp32Online = Boolean(parkingStatus.updatedAt) && Date.now() - parkingStatus.updatedAt < ONLINE_TIMEOUT_MS;
 
+  // Cảnh báo còn hiệu lực: thẻ vẫn trong bãi từ lượt vào đó (nhân viên chưa cho ra), mỗi thẻ chỉ lấy lượt mới nhất
+  const plateAlerts = mismatchLogs.filter((log, i) => {
+    const card = cards[log.uid];
+    return card?.inside && log.timestamp >= (card.lastEntryAt || 0) && mismatchLogs.findIndex((other) => other.uid === log.uid) === i;
+  });
+
   return (
     <ParkingContext.Provider value={{
       parkingStatus,
@@ -94,6 +110,7 @@ export const ParkingProvider = ({ children }) => {
       cards,
       users,
       devices,
+      plateAlerts,
       esp32Online,
       backendConnected,
       loaded,
@@ -103,7 +120,7 @@ export const ParkingProvider = ({ children }) => {
       toggleCardStatus: (uid) => call(() => apiClient.toggleCard(uid), loadCards),
       deleteCard: (uid) => call(() => apiClient.deleteCard(uid), loadCards),
       // UC10, UC11
-      verifyCard: (gate, uid) => call(() => apiClient.verifyCard(gate, uid), refresh),
+      verifyCard: (gate, uid, extra) => call(() => apiClient.verifyCard(gate, uid, extra), refresh),
       triggerBarrier: (gate, action, extra) => call(() => apiClient.triggerBarrier(gate, action, extra), refresh),
       // UC14, UC15
       createUserAccount: (user) => call(() => apiClient.createUser(user), loadUsers),

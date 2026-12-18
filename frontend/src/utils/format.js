@@ -29,6 +29,30 @@ export function fromDateInput(value, endOfDay = false) {
 // Giống backend: UID chỉ gồm chữ in hoa và số (bỏ dấu :, khoảng trắng... khi chép từ đầu đọc)
 export const normalizeUid = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+// Biển số camera đọc được (backend lưu dạng "30F99911") → "30F-999.11", xe máy "29H123456" → "29H1-234.56"
+export function formatPlate(plate) {
+  const m = /^(\d{2}[A-Z]{1,2})(\d{4,6})$/.exec(plate || '');
+  if (!m) return plate || '';
+  let [, series, number] = m;
+  if (number.length === 6) {
+    series += number[0];
+    number = number.slice(1);
+  }
+  return `${series}-${number.length === 5 ? `${number.slice(0, 3)}.${number.slice(3)}` : number}`;
+}
+
+// Kết quả so biển số camera (log.plateCheck). Cổng vào: so với biển đăng ký của thẻ; cổng ra: so với biển lúc vào.
+export const PLATE_CHECKS = {
+  MATCH: { label: 'Khớp biển', badge: 'badge-success' },
+  SIMILAR: { label: 'Gần khớp (lệch 1 ký tự)', badge: 'badge-warning' },
+  MISMATCH: { label: 'Lệch biển số', badge: 'badge-danger' },
+  UNREADABLE: { label: 'Không đọc được biển', badge: 'badge-warning' },
+  NO_REFERENCE: { label: 'Không có biển để so', badge: 'badge-muted' },
+  NO_IMAGE: { label: 'Camera không gửi ảnh', badge: 'badge-warning' },
+  OCR_OFFLINE: { label: 'Dịch vụ OCR chưa chạy', badge: 'badge-warning' },
+  OVERRIDDEN: { label: 'Nhân viên đã kiểm tra', badge: 'badge-info' }
+};
+
 export const GATE_LABELS = { entry: 'Cổng vào', exit: 'Cổng ra' };
 export const SOURCE_LABELS = { rfid: 'Đầu đọc RFID', web: 'Nhân viên nhập', manual: 'Mở thủ công' };
 export const CARD_TYPE_LABELS = { resident: 'Cư dân', guest: 'Khách vãng lai', manual: 'Thủ công' };

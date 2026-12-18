@@ -1,5 +1,5 @@
 import React from 'react';
-import { Cpu, Radio, Monitor, Activity, Server } from 'lucide-react';
+import { Cpu, Radio, Monitor, Activity, Server, Camera } from 'lucide-react';
 import { useParking } from '../context/ParkingContext';
 import { formatDateTime, sensorState } from '../utils/format';
 
@@ -88,6 +88,52 @@ export default function DevicesPage() {
             <div>SMART PARKING</div>
             <div>Slots: {availableSlots}/{totalSlots} {totalSlots > 0 && availableSlots === 0 ? '[FULL]' : ''}</div>
           </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <div className="card-title"><Camera size={18} color="#f59e0b" /> Camera biển số (ESP32-CAM) & OCR</div>
+            <div className="card-subtitle">
+              Cổng có camera online: quẹt thẻ hợp lệ → chụp biển số → so biển lúc ra với lúc vào.
+              Camera offline thì xe vẫn qua cổng bình thường, chỉ không kiểm tra biển số.
+            </div>
+          </div>
+          <span className={`badge ${devices.ocrOnline ? 'badge-success' : 'badge-danger'}`}>
+            OCR {devices.ocrOnline ? 'đang chạy' : 'chưa chạy'}
+          </span>
+        </div>
+        <div className="table-container">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Camera</th>
+                <th>Trạng thái</th>
+                <th>Địa chỉ IP</th>
+                <th>Tín hiệu Wi-Fi</th>
+                <th>Ảnh gần nhất</th>
+              </tr>
+            </thead>
+            <tbody>
+              {['entry', 'exit'].map((gate) => {
+                const camera = devices.cameras?.[gate] || {};
+                return (
+                  <tr key={gate}>
+                    <td style={{ fontWeight: 600 }}>ESP32-CAM · {gate === 'entry' ? 'cổng vào' : 'cổng ra'}</td>
+                    <td>
+                      <span className={`badge ${camera.online ? 'badge-success' : 'badge-muted'}`}>
+                        {camera.online ? 'Online' : camera.lastSeen ? 'Offline' : 'Chưa kết nối'}
+                      </span>
+                    </td>
+                    <td className="mono">{camera.ipAddress || '---'}</td>
+                    <td className="mono">{typeof camera.wifiRssi === 'number' ? `${camera.wifiRssi} dBm (${signalLabel(camera.wifiRssi)})` : '---'}</td>
+                    <td className="mono">{formatDateTime(camera.lastSnapshotAt)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
 

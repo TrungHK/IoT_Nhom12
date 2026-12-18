@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Ban } from 'lucide-react';
+import { PlateCameraCell, SnapshotModal } from './PlateCamera';
 import { CARD_TYPE_LABELS, GATE_LABELS, SOURCE_LABELS, formatDateTime, formatDuration, formatTime } from '../utils/format';
 
 // Kết quả một lượt qua cổng: vào / ra thành công hoặc bị từ chối (kèm lý do từ backend)
@@ -23,8 +24,10 @@ export function LogResult({ log }) {
 // Bảng lịch sử xe vào/ra. compact: bảng rút gọn cho trang tổng quan và vận hành cổng.
 export default function LogTable({ logs, compact = false, emptyText = 'Chưa có lượt xe nào' }) {
   const columns = compact ? 5 : 9;
+  const [viewing, setViewing] = useState(null); // lượt đang xem ảnh camera
   return (
     <div className="table-container">
+      <SnapshotModal log={viewing} onClose={() => setViewing(null)} />
       <table className="data-table">
         <thead>
           <tr>
@@ -52,7 +55,10 @@ export default function LogTable({ logs, compact = false, emptyText = 'Chưa có
                 <td className="mono" style={{ fontWeight: 600 }}>{log.uid || '---'}</td>
                 {!compact && <td>{CARD_TYPE_LABELS[log.cardType] || '---'}</td>}
                 {!compact && <td>{log.ownerName || '---'}</td>}
-                <td>{log.licensePlate || '---'}</td>
+                <td>
+                  {log.licensePlate || '---'}
+                  <PlateCameraCell log={log} onView={setViewing} />
+                </td>
                 <td><LogResult log={log} /></td>
                 {!compact && <td>{log.gate === 'exit' ? formatDuration(log.durationMs) : '---'}</td>}
                 {!compact && (

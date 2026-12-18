@@ -1,0 +1,5 @@
+# Wi-Fi, khóa camera, mật khẩu MQTT của từng nhóm/máy – không commit
+include/secrets.h
+
+# Thư mục build của PlatformIO
+.pio/

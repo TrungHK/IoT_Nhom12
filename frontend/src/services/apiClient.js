@@ -65,6 +65,28 @@ async function request(path, options = {}, retried = false) {
 
 const send = (method, body) => ({ method, body: JSON.stringify(body) });
 
+// Ảnh biển số cần token đăng nhập nên không gắn thẳng vào <img src>: tải về rồi tạo URL tạm (nhớ revokeObjectURL)
+export async function fetchSnapshotUrl(id, retried = false) {
+  const token = getAuthToken();
+  let response;
+  try {
+    response = await fetch(`${API_BASE}/api/camera/snapshots/${encodeURIComponent(id)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+  } catch {
+    throw connectionError();
+  }
+  if (response.status === 401 && !retried && token && !token.startsWith('demo-token-')) {
+    const freshToken = await refreshIdToken().catch(() => '');
+    if (freshToken) {
+      setAuthToken(freshToken);
+      return fetchSnapshotUrl(id, true);
+    }
+  }
+  if (!response.ok) throw new Error(response.status === 404 ? 'Ảnh không còn (đã quá 30 ngày?)' : `Lỗi HTTP ${response.status}`);
+  return URL.createObjectURL(await response.blob());
+}
+
 export const apiClient = {
   // UC01
   getMe: () => request('/api/auth/me'),
@@ -72,7 +94,8 @@ export const apiClient = {
   // UC02–UC05, UC10–UC12
   getParkingStatus: () => request('/api/parking/status'),
   getParkingLogs: (params) => request(`/api/parking/logs${toQuery(params)}`),
-  verifyCard: (gate, uid) => request('/api/parking/verify', send('POST', { gate, uid })),
+  // extra.skipPlateCheck: nhân viên đã đối chiếu xe sau cảnh báo lệch biển số
+  verifyCard: (gate, uid, extra = {}) => request('/api/parking/verify', send('POST', { gate, uid, ...extra })),
   triggerBarrier: (gate, action = 'OPEN', extra = {}) =>
     request('/api/parking/barrier', send('POST', { gate, action, ...extra })),
   getDevices: () => request('/api/devices'),
