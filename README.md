@@ -7,7 +7,7 @@ Dự án IoT hoàn chỉnh theo mô hình kiến trúc **4 lớp tiêu chuẩn**
 ## 📂 CẤU TRÚC THƯ MỤC DỰ ÁN
 
 ```text
-Iot/
+IoT_Nhom12/
 ├── firmware/                 # [LỚP 1] Firmware ESP32 (PlatformIO C++)
 │   ├── platformio.ini        # Cấu hình board esp32dev, thư viện
 │   ├── include/
@@ -18,34 +18,37 @@ Iot/
 │       └── main.cpp          # Vòng lặp chính, quét cảm biến, quẹt thẻ, MQTT
 │
 ├── backend/                  # [LỚP 3] Backend Node.js (MQTT Bridge & Firebase Admin)
-│   ├── package.json
-│   ├── .env.example
+│   ├── API.md                # Danh sách REST API, MQTT và hướng dẫn nối Firebase
+│   ├── package.json          # Thư viện: mỗi máy tự cài (npm ci / pnpm install)
+│   ├── .env                  # Cấu hình chung của nhóm (không chứa bí mật)
+│   ├── .env.example          # Giải thích từng biến môi trường
 │   ├── serviceAccountKey.json.example
+│   ├── scripts/fake-esp32.js # Giả lập ESP32 qua MQTT khi chưa có mạch (npm run esp32)
+│   ├── test/                 # Kiểm thử (npm test)
 │   └── src/
 │       ├── server.js         # Khởi động server
-│       ├── app.js            # Express app & REST API
-│       ├── config/           # Cấu hình Firebase & MQTT
-│       ├── services/         # Cầu nối dữ liệu MQTT <-> Firebase
-│       ├── controllers/      # Bộ điều khiển API bãi xe & thẻ RFID
-│       └── routes/           # Định tuyến REST
+│       ├── app.js            # Express app
+│       ├── routes.js         # Định tuyến REST API theo vai trò
+│       ├── middleware/       # Xác thực token & phân quyền
+│       ├── config/           # Firebase (hoặc CSDL tạm trong RAM) & MQTT
+│       ├── services/         # Cầu nối MQTT <-> Firebase, xác thực thẻ qua cổng
+│       └── controllers/      # API bãi xe, thẻ RFID, báo cáo, tài khoản
 │
 ├── frontend/                 # [LỚP 4] Ứng dụng Web React (Vite + CSS thuần)
 │   ├── package.json
-│   ├── vite.config.js
-│   ├── .env.example
+│   ├── vite.config.js        # Cổng 3000, chuyển tiếp /api sang backend (cổng 5000)
+│   ├── .env.example          # Mẫu cho .env.local (VITE_FIREBASE_API_KEY)
 │   └── src/
-│       ├── config/firebase.js          # Kết nối Firebase Web SDK
-│       ├── context/ParkingContext.jsx  # Quản lý state & lắng nghe Realtime DB
-│       ├── components/
-│       │   ├── common/Navbar.jsx       # Thanh điều hướng hệ thống
-│       │   ├── parking/ParkingMap.jsx  # Sơ đồ trực quan 4 chỗ đỗ
-│       │   ├── parking/BarrierControl.jsx # Nút mở thanh chắn khẩn cấp
-│       │   └── rfid/                   # Quản lý thẻ & bảng log ra vào
-│       └── App.jsx
+│       ├── App.jsx           # Khung trang, chọn trang theo vai trò
+│       ├── context/          # Đăng nhập (AuthContext) & dữ liệu bãi xe (ParkingContext)
+│       ├── services/         # Gọi REST API backend, đăng nhập Firebase Auth
+│       ├── pages/            # Các trang theo use case: tổng quan, lịch sử, thẻ, cổng, thiết bị, báo cáo, tài khoản...
+│       ├── components/       # Sidebar, Topbar, bảng lịch sử, biểu đồ
+│       └── utils/            # Định dạng ngày giờ, ma trận phân quyền
 │
 ├── cloud/                    # Cấu hình Cloud Firebase
-│   ├── database.rules.json   # Security Rules bảo mật DB
-│   └── database.schema.json  # Dữ liệu khởi tạo mẫu
+│   ├── database.rules.json   # Security Rules: chỉ backend được đọc/ghi
+│   └── initial_data.json     # Dữ liệu khởi tạo mẫu (trạng thái bãi + 3 thẻ)
 │
 ├── docs/                     # Tài liệu kỹ thuật chi tiết
 │   ├── ARCHITECTURE.md       # Giải thích chi tiết mô hình 4 lớp
@@ -67,26 +70,26 @@ Iot/
    #define WIFI_SSID     "Ten_Wifi_Cua_Ban"
    #define WIFI_PASSWORD "Mat_Khau_Wifi"
    ```
-4. Đấu nối phần cứng theo hướng dẫn trong [docs/PINOUT_DIAGRAM.md](file:///c:/Users/doanq/.gemini/antigravity/scratch/Iot/docs/PINOUT_DIAGRAM.md).
+   Repo đang để công khai: đừng commit mật khẩu Wi-Fi thật lên git.
+4. Đấu nối phần cứng theo hướng dẫn trong [docs/PINOUT_DIAGRAM.md](docs/PINOUT_DIAGRAM.md).
 5. Bấm nút **Build** và **Upload** để nạp code vào ESP32.
 
 ---
 
 ### 2. Cấu hình & Chạy Backend Node.js (Lớp Server/Bridge)
-1. Chuyển vào thư mục backend:
+1. Chuyển vào thư mục backend và cài thư viện (`node_modules` không có trên git, mỗi máy tự cài):
    ```bash
    cd backend
-   npm install
+   npm ci            # hoặc: pnpm install
    ```
-2. Tạo file cấu hình môi trường `.env`:
-   ```bash
-   cp .env.example .env
-   ```
-3. Đặt file `serviceAccountKey.json` tải từ Firebase Console vào thư mục `backend/`.
+2. File `.env` đã có sẵn cấu hình chung của nhóm (giải thích từng biến trong `.env.example`).
+3. Đặt file `serviceAccountKey.json` (xin người quản lý dự án Firebase gửi riêng, **không commit**) vào thư mục `backend/`.
+   Chưa có file này thì backend vẫn chạy được với CSDL tạm trong RAM và tài khoản demo.
 4. Chạy backend:
    ```bash
    npm run dev
    ```
+Chi tiết API, MQTT và cách nối Firebase: xem [backend/API.md](backend/API.md).
 
 ---
 
@@ -94,7 +97,7 @@ Iot/
 1. Chuyển vào thư mục frontend:
    ```bash
    cd frontend
-   npm install
+   npm ci
    ```
 2. (Tùy chọn) Đăng nhập bằng tài khoản Firebase: tạo `frontend/.env.local` (không commit) và điền `VITE_FIREBASE_API_KEY`
    (Firebase Console → Project settings → Web API Key):
@@ -106,7 +109,10 @@ Iot/
    ```bash
    npm run dev
    ```
-4. Mở trình duyệt tại địa chỉ `http://localhost:3000`.
+4. Mở trình duyệt tại địa chỉ Vite in ra, thường là `http://localhost:3000`
+   (nếu cổng 3000 đang bận, Vite tự chuyển sang cổng khác).
+
+`npm run build` tạo thư mục `frontend/dist/`; thư mục này không commit (đã có trong `.gitignore`).
 
 ---
 
