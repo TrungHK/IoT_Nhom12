@@ -17,6 +17,15 @@ IoT_Nhom12/
 │   └── src/
 │       └── main.cpp          # Vòng lặp chính, quét cảm biến, quẹt thẻ, MQTT
 │
+├── camera-firmware/          # [LỚP 1] ESP32-CAM chụp biển số ở cổng vào/ra (mỗi cổng một board)
+│   ├── include/camera_config.h  # Cổng của camera, địa chỉ backend, kích thước ảnh
+│   ├── include/secrets.example.h # Mẫu Wi-Fi + khóa camera (chép thành secrets.h, không commit)
+│   └── src/main.cpp          # Nhận lệnh chụp qua MQTT, gửi ảnh JPEG lên backend
+│
+├── ocr-service/              # Dịch vụ OCR (Python + EasyOCR) đọc chữ trên ảnh biển số
+│   ├── app.py                # POST /ocr, GET /health (cổng 8000)
+│   └── samples/              # Ảnh biển số mẫu để thử khi chưa có camera
+│
 ├── backend/                  # [LỚP 3] Backend Node.js (MQTT Bridge & Firebase Admin)
 │   ├── API.md                # Danh sách REST API, MQTT và hướng dẫn nối Firebase
 │   ├── package.json          # Thư viện: mỗi máy tự cài (npm ci / pnpm install)
@@ -116,9 +125,23 @@ Chi tiết API, MQTT và cách nối Firebase: xem [backend/API.md](backend/API.
 
 ---
 
+### 4. Camera biển số (tùy chọn)
+Chụp biển số khi xe vào và xe ra, đọc bằng OCR, so sánh 2 biển: khác nhau thì **không mở cổng ra** và báo nhân viên
+trên trang *Vận hành cổng* (kèm ảnh lúc vào/lúc ra). Không có camera thì hệ thống vẫn chạy như cũ.
+> ⚠️ Firmware ESP32 chính hiện vẫn tự mở thanh chắn ngay khi quẹt thẻ, nên việc chặn xe (thẻ không hợp lệ, lệch biển số) chưa có
+> tác dụng trên phần cứng thật. Cần bỏ `openEntryBarrier()` / `openExitBarrier()` sau khi gửi `rfid/event` trong `firmware/src/main.cpp`
+> để chỉ mở cổng khi backend gửi `cmd/barrier`.
+1. Chạy dịch vụ OCR trên máy chạy backend: xem [ocr-service/README.md](ocr-service/README.md).
+2. Nạp ESP32-CAM cho từng cổng: xem [camera-firmware/README.md](camera-firmware/README.md).
+   Chưa có board thì thử bằng camera giả với ảnh mẫu: `npm run camera` trong `backend/`.
+3. Luồng chi tiết và các trường hợp đặc biệt: mục *Camera biển số* trong [backend/API.md](backend/API.md).
+
+---
+
 ## ⚡ TÍNH NĂNG CHÍNH ĐÃ TRIỂN KHAI
 - [x] **Giám sát trực quan:** Sơ đồ 4 vị trí đỗ xe đổi màu xanh/đỏ thời gian thực.
 - [x] **Nhận diện thẻ thông minh:** Quét thẻ RC522 tại 2 cổng (vào/ra), phân quyền hợp lệ, tự động nâng thanh chắn.
 - [x] **Hiển thị tại chỗ:** LCD 16x2 đếm lùi số chỗ trống `Slots: X/4`.
 - [x] **Điều khiển khẩn cấp:** Nút mở thanh chắn thủ công ngay trên Dashboard Web.
 - [x] **Lịch sử chi tiết:** Ghi nhận nhật ký lượt xe vào ra theo từng giây.
+- [x] **Camera biển số:** ESP32-CAM chụp biển khi xe vào/ra, OCR đọc biển, xe ra khác biển lúc vào thì bị giữ lại chờ nhân viên kiểm tra.

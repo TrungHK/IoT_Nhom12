@@ -41,7 +41,8 @@ client.on('connect', () => {
       console.log(`→ quẹt thẻ ${arg.toUpperCase()} ở cổng ${gate}`);
       send(TOPICS.rfidEvent, { gate, uid: arg.toUpperCase() });
     });
-    setTimeout(() => finish('Không nhận được phản hồi từ backend sau 5 giây (backend đã chạy chưa?)'), 5000);
+    // Cổng có camera: backend chờ ảnh (CAMERA_TIMEOUT_MS 6 s) + OCR (OCR_TIMEOUT_MS 8 s) rồi mới trả lời
+    setTimeout(() => finish('Không nhận được phản hồi từ backend sau 15 giây (backend đã chạy chưa?)'), 15000);
   } else {
     finish('Cách dùng: npm run esp32 -- status 1,0,0,1 | in <UID> | out <UID> | telemetry');
   }

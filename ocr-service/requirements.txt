@@ -1,0 +1,4 @@
+# Dịch vụ OCR biển số – cài: pip install -r requirements.txt (Python 3.10–3.12)
+# EasyOCR tự kéo theo PyTorch, OpenCV, NumPy. Linux: cài torch bản CPU trước cho nhẹ:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+easyocr==1.7.2

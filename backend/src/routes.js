@@ -9,6 +9,7 @@ const parking = require('./controllers/parkingController');
 const cards = require('./controllers/cardController');
 const reports = require('./controllers/reportController');
 const users = require('./controllers/userController');
+const camera = require('./controllers/cameraController');
 
 const router = express.Router();
 const managerOrStaff = allowRoles('manager', 'staff');
@@ -25,6 +26,7 @@ router.get('/parking/logs', managerOrStaff, r(parking.getLogs)); //             
 router.post('/parking/verify', staff, r(parking.verifyCard)); //                         UC10, UC11
 router.post('/parking/barrier', staff, r(parking.triggerBarrier)); //                    UC11
 router.get('/devices', staff, r(parking.getDevices)); //                                 UC12
+router.get('/camera/snapshots/:id', managerOrStaff, r(camera.getSnapshot)); //           ảnh biển số vào/ra
 
 router.get('/cards', managerOrStaff, r(cards.list)); //                                  UC06, UC08
 router.post('/cards', managerOrStaff, r(cards.upsert)); //                               UC07, UC09 (staff: chỉ thẻ khách)

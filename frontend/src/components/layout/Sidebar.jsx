@@ -4,6 +4,7 @@ import {
   ScanLine, Cpu, BarChart3, Users, Shield, LogOut
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useParking } from '../../context/ParkingContext';
 import { hasAccess, ROLE_LABELS } from '../../utils/permissions';
 
 const MENU_ITEMS = [
@@ -20,6 +21,7 @@ const MENU_ITEMS = [
 
 export default function Sidebar({ activePage, onSelectPage, mobileOpen, onCloseMobile }) {
   const { currentUser, logout } = useAuth();
+  const { plateAlerts } = useParking();
   const role = currentUser?.role;
 
   const visibleItems = MENU_ITEMS.filter((item) => hasAccess(role, item.key));
@@ -56,6 +58,9 @@ export default function Sidebar({ activePage, onSelectPage, mobileOpen, onCloseM
                   >
                     <Icon size={18} />
                     <span>{item.label}</span>
+                    {item.key === 'gate-ops' && plateAlerts.length > 0 && (
+                      <span className="nav-count" title="Xe bị giữ ở cổng ra vì lệch biển số">{plateAlerts.length}</span>
+                    )}
                   </button>
                 );
               })}

@@ -10,7 +10,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "node --test",
-    "esp32": "node scripts/fake-esp32.js"
+    "esp32": "node scripts/fake-esp32.js",
+    "camera": "node scripts/fake-camera.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

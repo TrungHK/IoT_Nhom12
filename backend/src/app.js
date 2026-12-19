@@ -1,8 +1,10 @@
 const express = require('express');
 const cors = require('cors');
 const routes = require('./routes');
+const camera = require('./controllers/cameraController');
 const { getDbMode } = require('./config/firebase');
 const { isConnected } = require('./config/mqtt');
+const { asyncRoute } = require('./utils');
 
 const app = express();
 app.use(cors());
@@ -12,6 +14,14 @@ app.use(express.json());
 app.get('/health', (req, res) => {
   res.json({ status: 'OK', database: getDbMode(), mqttConnected: isConnected(), timestamp: new Date().toISOString() });
 });
+
+// ESP32-CAM gửi ảnh biển số (thiết bị dùng khóa camera, không dùng token đăng nhập)
+app.post(
+  '/api/camera/:gate/snapshot',
+  camera.cameraAuth,
+  express.raw({ type: ['image/jpeg', 'application/octet-stream'], limit: '3mb' }),
+  asyncRoute(camera.upload)
+);
 
 app.use('/api', routes);
 
