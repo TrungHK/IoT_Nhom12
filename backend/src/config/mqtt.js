@@ -9,7 +9,9 @@ const TOPICS = {
   telemetry: `${PREFIX}/telemetry`, //   ESP32 → backend: tình trạng thiết bị
   rfidResult: `${PREFIX}/rfid/result`, // backend → ESP32: kết quả xác thực thẻ
   barrierCmd: `${PREFIX}/cmd/barrier`, // backend → ESP32: { gate, action: OPEN | CLOSE }
-  cardsSync: `${PREFIX}/sync/cards` //   backend → ESP32: danh sách UID được phép vào (retained)
+  cardsSync: `${PREFIX}/sync/cards`, //  backend → ESP32: danh sách UID được phép vào (retained)
+  captureCmd: `${PREFIX}/cmd/capture`, // backend → ESP32-CAM: { gate, requestId } – chụp ảnh biển số
+  cameraStatus: `${PREFIX}/camera/status` // ESP32-CAM → backend: { gate, ipAddress, wifiRssi, uptime } mỗi 15 giây
 };
 
 let client = null;
@@ -25,7 +27,7 @@ function initMQTT({ onConnect, onMessage } = {}) {
 
   client.on('connect', () => {
     console.log(`[MQTT] Đã kết nối ${url}`);
-    client.subscribe([TOPICS.status, TOPICS.rfidEvent, TOPICS.telemetry]);
+    client.subscribe([TOPICS.status, TOPICS.rfidEvent, TOPICS.telemetry, TOPICS.cameraStatus]);
     if (onConnect) onConnect();
   });
   client.on('message', (topic, buffer) => {

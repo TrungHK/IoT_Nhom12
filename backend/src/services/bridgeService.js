@@ -1,10 +1,11 @@
 // Cầu nối MQTT (ESP32) ↔ CSDL
 const { getDb } = require('../config/firebase');
 const { TOPICS, initMQTT } = require('../config/mqtt');
-const { handleCardSwipe, publishWhitelist } = require('./parkingService');
+const { GATES, handleCardSwipe, publishWhitelist } = require('./parkingService');
 
 // Các trường tình trạng thiết bị ESP32 gửi trong telemetry (UC12)
 const DEVICE_FIELDS = ['ipAddress', 'wifiRssi', 'uptime', 'rfidEntryStatus', 'rfidExitStatus', 'lcdStatus', 'entryBarrier', 'exitBarrier'];
+const CAMERA_FIELDS = ['ipAddress', 'wifiRssi', 'uptime'];
 
 async function handleMessage(topic, data) {
   const db = getDb();
@@ -25,6 +26,11 @@ async function handleMessage(topic, data) {
     const device = { lastSeen: now };
     for (const field of DEVICE_FIELDS) if (data[field] !== undefined) device[field] = data[field];
     await db.ref('parking/device').update(device);
+  } else if (topic === TOPICS.cameraStatus && GATES.includes(data.gate)) {
+    // ESP32-CAM báo còn sống mỗi 15 giây; backend chỉ ra lệnh chụp cho camera đang online
+    const camera = { lastSeen: now };
+    for (const field of CAMERA_FIELDS) if (data[field] !== undefined) camera[field] = data[field];
+    await db.ref(`parking/cameras/${data.gate}`).update(camera);
   }
 }
 

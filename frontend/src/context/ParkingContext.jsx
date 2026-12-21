@@ -86,6 +86,24 @@ export const ParkingProvider = ({ children }) => {
 
   const esp32Online = Boolean(parkingStatus.updatedAt) && Date.now() - parkingStatus.updatedAt < ONLINE_TIMEOUT_MS;
 
+  // Xe đang bị giữ ở cổng ra vì biển lúc ra khác lúc vào (backend đánh dấu plateHold trên thẻ, xóa khi xe được ra).
+  // Dựng thành dạng một lượt ra để hiện ảnh lúc vào / lúc ra giống trong lịch sử.
+  const plateAlerts = Object.values(cards)
+    .filter((card) => card.inside && card.plateHold)
+    .map((card) => ({
+      id: card.uid,
+      uid: card.uid,
+      gate: 'exit',
+      ownerName: card.ownerName,
+      licensePlate: card.licensePlate,
+      timestamp: card.plateHold.at,
+      plate: card.plateHold.plate,
+      snapshot: card.plateHold.snapshot,
+      expectedPlate: card.entryPlate,
+      entrySnapshot: card.entrySnapshot
+    }))
+    .sort((a, b) => a.timestamp - b.timestamp);
+
   return (
     <ParkingContext.Provider value={{
       parkingStatus,
@@ -94,6 +112,7 @@ export const ParkingProvider = ({ children }) => {
       cards,
       users,
       devices,
+      plateAlerts,
       esp32Online,
       backendConnected,
       loaded,
@@ -103,7 +122,7 @@ export const ParkingProvider = ({ children }) => {
       toggleCardStatus: (uid) => call(() => apiClient.toggleCard(uid), loadCards),
       deleteCard: (uid) => call(() => apiClient.deleteCard(uid), loadCards),
       // UC10, UC11
-      verifyCard: (gate, uid) => call(() => apiClient.verifyCard(gate, uid), refresh),
+      verifyCard: (gate, uid, extra) => call(() => apiClient.verifyCard(gate, uid, extra), refresh),
       triggerBarrier: (gate, action, extra) => call(() => apiClient.triggerBarrier(gate, action, extra), refresh),
       // UC14, UC15
       createUserAccount: (user) => call(() => apiClient.createUser(user), loadUsers),

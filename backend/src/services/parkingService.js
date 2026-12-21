@@ -1,7 +1,9 @@
-// UC10 – Xác thực thẻ RFID và UC11 – Ghi nhận xe vào/ra
+// UC10 – Xác thực thẻ RFID và UC11 – Ghi nhận xe vào/ra (kèm chụp và so biển số nếu cổng có camera)
 const { getDb } = require('../config/firebase');
 const { TOPICS, publish } = require('../config/mqtt');
 const { httpError, normalizeUid } = require('../utils');
+const { normalizePlate, comparePlates, formatPlate } = require('../plate');
+const { capturePlate } = require('./cameraService');
 
 const GATES = ['entry', 'exit'];
 const MESSAGES = {
@@ -13,8 +15,12 @@ const MESSAGES = {
   EXPIRED: 'Thẻ khách đã hết hạn',
   ALREADY_INSIDE: 'Xe đã ở trong bãi',
   PARKING_FULL: 'Bãi đã hết chỗ',
-  NOT_INSIDE: 'Không có lượt vào tương ứng'
+  NOT_INSIDE: 'Không có lượt vào tương ứng',
+  PLATE_MISMATCH: 'Biển số xe ra khác lúc vào',
+  PLATE_HOLD: 'Xe đang bị giữ, chờ nhân viên kiểm tra'
 };
+// Camera xác nhận đúng xe (đọc khớp hoặc chỉ lệch 1 ký tự do OCR)
+const PLATE_OK = ['MATCH', 'SIMILAR'];
 const decide = (allowed, reason) => ({ allowed, reason, message: MESSAGES[reason] });
 
 // Quy tắc cho xe qua cổng (hàm thuần, dễ kiểm thử)
@@ -34,9 +40,40 @@ function checkCard(card, gate, status, now = Date.now()) {
 const DEBOUNCE_MS = 3000;
 const recentSwipes = new Map();
 
+// Kết quả so biển số camera đọc được với biển dự kiến:
+//   MATCH | SIMILAR (lệch 1 ký tự, thường do OCR) | MISMATCH | UNREADABLE (không đọc ra biển số)
+//   NO_REFERENCE (không có biển để so) | NO_IMAGE (camera không gửi ảnh kịp) | OCR_OFFLINE (dịch vụ OCR tắt)
+function checkPlate(camera, expected) {
+  if (camera.error) return camera.error;
+  if (!camera.plate) return 'UNREADABLE';
+  if (!expected) return 'NO_REFERENCE';
+  return comparePlates(camera.plate, expected);
+}
+
+// Cổng có camera: chụp, đọc biển số và so sánh
+//   cổng vào: so với biển đã đăng ký của thẻ – chỉ ghi chú, vẫn cho vào
+//   cổng ra:  so với biển chụp lúc xe vào – khác hẳn (MISMATCH) thì không mở cổng, giữ xe chờ nhân viên kiểm tra
+//             (thẻ được đánh dấu plateHold: quẹt lại chỉ qua được khi camera đọc khớp, không qua được bằng cách che biển
+//             hay lúc OCR/camera lỗi)
+async function inspectPlate(gate, card) {
+  const camera = await capturePlate(gate);
+  if (!camera) return {}; // cổng chưa có camera: không kiểm tra biển số
+  const expected = gate === 'exit' ? card.entryPlate || '' : normalizePlate(card.licensePlate);
+  return {
+    plate: camera.plate,
+    plateConfidence: camera.confidence,
+    plateText: camera.text,
+    snapshot: camera.snapshot,
+    plateCheck: checkPlate(camera, expected),
+    expectedPlate: expected,
+    ...(gate === 'exit' ? { entrySnapshot: card.entrySnapshot || '' } : {})
+  };
+}
+
 // Xử lý một lần quẹt thẻ (từ ESP32 qua MQTT hoặc nhân viên nhập trên web):
-// kiểm tra → cập nhật thẻ → ghi lịch sử → gửi kết quả và lệnh mở cổng cho ESP32
-async function handleCardSwipe({ gate, uid, source = 'rfid', by = '' }) {
+// kiểm tra thẻ → chụp biển số (nếu có camera) → cập nhật thẻ → ghi lịch sử → gửi kết quả và lệnh mở cổng cho ESP32.
+// skipPlateCheck: nhân viên đã đối chiếu tận mắt sau cảnh báo lệch biển số → cho qua, không chụp lại.
+async function handleCardSwipe({ gate, uid, source = 'rfid', by = '', skipPlateCheck = false }) {
   if (!GATES.includes(gate)) throw httpError(400, 'gate phải là "entry" hoặc "exit"');
   const cardUid = normalizeUid(uid);
   if (!cardUid) throw httpError(400, 'UID thẻ không hợp lệ (4–20 ký tự chữ/số)');
@@ -53,7 +90,15 @@ async function handleCardSwipe({ gate, uid, source = 'rfid', by = '' }) {
     db.ref('parking/status').once('value')
   ]);
   const card = cardSnapshot.val();
-  const decision = checkCard(card, gate, statusSnapshot.val(), now);
+  let decision = checkCard(card, gate, statusSnapshot.val(), now);
+
+  // Chỉ chụp biển số khi thẻ hợp lệ (thẻ bị từ chối thì không cần chờ camera)
+  let plateInfo = {};
+  if (decision.allowed) plateInfo = skipPlateCheck ? { plateCheck: 'OVERRIDDEN' } : await inspectPlate(gate, card);
+  if (gate === 'exit' && decision.allowed && !skipPlateCheck) {
+    if (plateInfo.plateCheck === 'MISMATCH') decision = decide(false, 'PLATE_MISMATCH');
+    else if (card.plateHold && !PLATE_OK.includes(plateInfo.plateCheck)) decision = decide(false, 'PLATE_HOLD');
+  }
 
   const log = {
     gate,
@@ -67,22 +112,36 @@ async function handleCardSwipe({ gate, uid, source = 'rfid', by = '' }) {
     licensePlate: (card && card.licensePlate) || '',
     source, // 'rfid' | 'web'
     by,
-    timestamp: now
+    timestamp: now,
+    ...plateInfo
   };
 
   if (decision.allowed && gate === 'entry') {
-    await cardRef.update({ inside: true, lastEntryAt: now });
+    // Lưu biển chụp lúc vào để so khi xe ra (null = xóa biển của lượt trước)
+    await cardRef.update({
+      inside: true, lastEntryAt: now, entryPlate: plateInfo.plate || null, entrySnapshot: plateInfo.snapshot || null, plateHold: null
+    });
   } else if (decision.allowed) {
     log.durationMs = card.lastEntryAt ? now - card.lastEntryAt : null;
     const isGuest = card.cardType === 'guest';
     // UC08: thẻ khách tự động thu hồi khi xe ra (ghi lại lúc và ai thu hồi để web hiện đúng cột "Cập nhật")
     const revoke = isGuest ? { status: 'returned', updatedAt: now, updatedBy: by || 'Hệ thống' } : {};
-    await cardRef.update({ inside: false, lastExitAt: now, ...revoke });
+    await cardRef.update({ inside: false, lastExitAt: now, entryPlate: null, entrySnapshot: null, plateHold: null, ...revoke });
     if (isGuest) await publishWhitelist();
+  } else if (decision.reason === 'PLATE_MISMATCH') {
+    // Giữ xe: web hiện cảnh báo (ảnh lúc vào + ảnh lúc ra) cho tới khi nhân viên cho ra hoặc camera đọc lại khớp
+    await cardRef.update({ plateHold: { at: now, plate: plateInfo.plate || '', snapshot: plateInfo.snapshot || '' } });
   }
   await db.ref('parking/logs').push(log);
 
-  publish(TOPICS.rfidResult, { gate, uid: cardUid, allowed: decision.allowed, reason: decision.reason, message: decision.message });
+  publish(TOPICS.rfidResult, {
+    gate,
+    uid: cardUid,
+    allowed: decision.allowed,
+    reason: decision.reason,
+    message: decision.message,
+    ...(plateInfo.plate ? { plate: formatPlate(plateInfo.plate) } : {}) // hiện lên LCD nếu firmware hỗ trợ
+  });
   if (decision.allowed) publish(TOPICS.barrierCmd, { gate, action: 'OPEN', by: by || 'system' });
   return { ...decision, card, log };
 }
@@ -94,4 +153,4 @@ async function publishWhitelist() {
   publish(TOPICS.cardsSync, { count: uids.length, uids, updatedAt: Date.now() }, { qos: 1, retain: true });
 }
 
-module.exports = { GATES, checkCard, handleCardSwipe, publishWhitelist };
+module.exports = { GATES, checkCard, checkPlate, handleCardSwipe, publishWhitelist };
