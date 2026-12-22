@@ -1,5 +1,13 @@
 # Backend – Smart Parking (Nhóm 12)
 
+## Swagger UI
+
+Sau khi chạy backend, mở [http://localhost:5000/api-docs](http://localhost:5000/api-docs).
+Đặc tả OpenAPI có tại `/api-docs/openapi.json`. Chọn **Authorize** và nhập
+`demo-token-manager`, `demo-token-staff` hoặc `demo-token-admin` khi chạy chế độ demo.
+Với Firebase, dùng ID token hợp lệ. Quyền của từng API được ghi trong mô tả.
+Các thao tác ghi tác động đến dữ liệu của backend đang chạy.
+
 Node.js + Express. Nhận dữ liệu ESP32 qua MQTT, lưu Firebase Realtime Database, cung cấp REST API cho web.
 
 ```

@@ -5,10 +5,19 @@ const camera = require('./controllers/cameraController');
 const { getDbMode } = require('./config/firebase');
 const { isConnected } = require('./config/mqtt');
 const { asyncRoute } = require('./utils');
+const swaggerUi = require('swagger-ui-express');
+const openapi = require('./openapi');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// Tài liệu tương tác dùng cùng origin với API đang chạy.
+app.get('/api-docs/openapi.json', (req, res) => res.json(openapi));
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi, {
+  swaggerOptions: { persistAuthorization: false },
+  customSiteTitle: 'Smart Parking REST API'
+}));
 
 // Kiểm tra server còn sống (không cần đăng nhập)
 app.get('/health', (req, res) => {
