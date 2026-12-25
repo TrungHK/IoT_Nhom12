@@ -10,6 +10,7 @@ const cards = require('./controllers/cardController');
 const reports = require('./controllers/reportController');
 const users = require('./controllers/userController');
 const camera = require('./controllers/cameraController');
+const incidents = require('./controllers/incidentController');
 
 const router = express.Router();
 const managerOrStaff = allowRoles('manager', 'staff');
@@ -35,6 +36,16 @@ router.patch('/cards/:uid/entry-plate', managerOrStaff, r(cards.setEntryPlate));
 router.delete('/cards/:uid', manager, r(cards.remove)); //                               UC06, UC08
 
 router.get('/reports/summary', manager, r(reports.summary)); //                         UC13
+
+router.get('/incidents', managerOrStaff, r(incidents.list)); //                         Ghi chú sự cố (mất thẻ...)
+router.post('/incidents', managerOrStaff, r(incidents.create));
+router.patch('/incidents/:id', managerOrStaff, r(incidents.update));
+router.delete('/incidents/:id', manager, r(incidents.remove));
+
+router.get('/staff', manager, r(users.listStaff)); //                                   Quản lý nhân viên bãi đỗ
+router.post('/staff', manager, r(users.createStaff));
+router.patch('/staff/:uid', manager, r(users.updateStaff));
+router.delete('/staff/:uid', manager, r(users.removeStaff));
 
 router.get('/users', admin, r(users.list)); //                                           UC14
 router.post('/users', admin, r(users.create)); //                                        UC14

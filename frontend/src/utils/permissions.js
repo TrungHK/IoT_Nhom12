@@ -14,21 +14,24 @@ export const ROLE_LABELS = {
 
 export const ROLE_PERMISSIONS = {
   [ROLES.MANAGER]: [
-    'overview',         // UC02, UC03, UC04
-    'history',          // UC05
-    'rfid-cards',       // UC06, UC07, UC08, UC09 (Thẻ thành viên | Thẻ Guest)
-    'reports'           // UC13
+    'overview',         // Tổng quan & chỗ trống
+    'history',          // Lịch sử xe vào/ra
+    'rfid-cards',       // Quản lý thẻ RFID (Thành viên | Guest)
+    'incidents',        // Ghi chú sự cố đặc biệt
+    'staff',            // Quản lý nhân viên bãi đỗ & cấp tài khoản staff
+    'reports'           // Báo cáo hoạt động
   ],
   [ROLES.STAFF]: [
-    'overview',         // UC02, UC03, UC04
-    'history',          // UC05
-    'rfid-cards',       // UC09 (Thẻ Guest + tra cứu thẻ thành viên)
-    'gate-ops',         // UC10 (Xác thực thẻ RFID), UC11 (Ghi nhận xe vào/ra)
-    'devices'           // UC12 (Theo dõi trạng thái thiết bị)
+    'overview',         // Tổng quan & chỗ trống
+    'history',          // Lịch sử xe vào/ra
+    'rfid-cards',       // Tra cứu thẻ RFID & nhập biển số Guest
+    'gate-ops',         // Vận hành cổng
+    'incidents',        // Ghi chú sự cố đặc biệt (mất thẻ...)
+    'devices'           // Trạng thái thiết bị
   ],
   [ROLES.ADMIN]: [
-    'accounts',         // UC14 (Quản lý tài khoản)
-    'permissions'       // UC15 (Phân quyền người dùng)
+    'accounts',         // Quản lý tài khoản
+    'permissions'       // Phân quyền người dùng
   ]
 };
 

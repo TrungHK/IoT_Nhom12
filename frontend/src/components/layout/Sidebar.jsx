@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   Car, LayoutDashboard, History, CreditCard,
-  ScanLine, Cpu, BarChart3, Users, Shield, LogOut
+  ScanLine, Cpu, BarChart3, Users, Shield, LogOut, ClipboardList, UserCog
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useParking } from '../../context/ParkingContext';
@@ -12,7 +12,9 @@ const MENU_ITEMS = [
   { key: 'history', label: 'Lịch sử xe vào/ra', icon: History, section: 'Giám sát bãi xe' },
   { key: 'rfid-cards', label: 'Quản lý thẻ RFID', icon: CreditCard, section: 'Quản lý thẻ RFID' },
   { key: 'gate-ops', label: 'Vận hành cổng', icon: ScanLine, section: 'Nghiệp vụ nhân viên' },
+  { key: 'incidents', label: 'Ghi chú sự cố', icon: ClipboardList, section: 'Nghiệp vụ vận hành' },
   { key: 'devices', label: 'Trạng thái thiết bị', icon: Cpu, section: 'Nghiệp vụ nhân viên' },
+  { key: 'staff', label: 'Quản lý nhân viên', icon: UserCog, section: 'Quản lý nhân sự' },
   { key: 'reports', label: 'Báo cáo hoạt động', icon: BarChart3, section: 'Thống kê' },
   { key: 'accounts', label: 'Quản lý tài khoản', icon: Users, section: 'Quản trị hệ thống' },
   { key: 'permissions', label: 'Phân quyền người dùng', icon: Shield, section: 'Quản trị hệ thống' }
