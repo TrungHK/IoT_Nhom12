@@ -1,16 +1,13 @@
 // Camera biển số (ESP32-CAM) + OCR
 //   1. Thẻ hợp lệ → backend gửi MQTT cmd/capture { gate, requestId } cho camera ở cổng đó
 //   2. ESP32-CAM chụp, gửi ảnh JPEG qua HTTP: POST /api/camera/:gate/snapshot?requestId=...
-//   3. Backend lưu ảnh, gửi sang dịch vụ OCR (ocr-service/app.py), ghép chữ thành biển số (plate.js)
+//   3. Backend lưu ảnh lên Firebase (parking/snapshots/{id}, dạng base64), gửi sang dịch vụ OCR (ocr-service/app.py), ghép chữ thành biển số (plate.js)
 // Cổng không có camera online thì bỏ qua bước chụp, hệ thống chạy như trước.
 const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const { getDb } = require('../config/firebase');
 const { TOPICS, publish } = require('../config/mqtt');
 const { readPlate } = require('../plate');
 
-const SNAPSHOT_DIR = path.resolve(process.env.SNAPSHOT_DIR || path.join(__dirname, '../../data/snapshots'));
 const SNAPSHOT_ID = /^\d{13}-(entry|exit)-[0-9a-f]{6}$/;
 const CAMERA_ONLINE_MS = 45 * 1000; // camera gửi trạng thái mỗi 15 giây
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -19,7 +16,9 @@ const ocrUrl = () => process.env.OCR_SERVICE_URL || 'http://127.0.0.1:8000';
 
 const pending = new Map(); // requestId → { gate, resolve }
 
-const isOnline = (camera) => Boolean(camera && camera.lastSeen) && Date.now() - camera.lastSeen < CAMERA_ONLINE_MS;
+// cameraReady = false: board còn kết nối nhưng cảm biến ảnh lỗi → coi như không có camera, khỏi chờ ảnh
+const isOnline = (camera) =>
+  Boolean(camera && camera.lastSeen) && camera.cameraReady !== false && Date.now() - camera.lastSeen < CAMERA_ONLINE_MS;
 
 async function getCameras() {
   const cameras = (await getDb().ref('parking/cameras').once('value')).val() || {};
@@ -46,39 +45,58 @@ function requestSnapshot(gate) {
   });
 }
 
-// Camera gửi ảnh lên: lưu file rồi trả cho lệnh chụp đang chờ (theo requestId, không có thì lệnh cũ nhất cùng cổng)
+// Camera gửi ảnh lên: trả cho lệnh chụp đang chờ theo requestId rồi lưu Firebase (không gửi requestId thì lệnh cũ nhất cùng cổng).
+// requestId lạ là ảnh gửi bù của lượt trước: chỉ lưu, không ghép vào lượt đang chờ kẻo nhầm biển của xe khác.
 async function saveSnapshot(gate, requestId, buffer) {
   const now = Date.now();
   const id = `${now}-${gate}-${crypto.randomBytes(3).toString('hex')}`;
-  await fs.promises.mkdir(SNAPSHOT_DIR, { recursive: true });
-  await fs.promises.writeFile(path.join(SNAPSHOT_DIR, `${id}.jpg`), buffer);
-  await getDb().ref(`parking/cameras/${gate}`).update({ lastSeen: now, lastSnapshot: id, lastSnapshotAt: now });
-
   let waiting = pending.get(requestId);
-  if (!waiting) waiting = [...pending.values()].find((item) => item.gate === gate);
-  if (waiting) waiting.resolve({ id, buffer });
+  if (!waiting && !requestId) waiting = [...pending.values()].find((item) => item.gate === gate);
+  if (waiting) waiting.resolve({ id, buffer }); // đọc biển số ngay, không bắt xe chờ ảnh lưu xong lên Firebase
+
+  // Ảnh để ở nhánh riêng: đọc lịch sử (parking/logs) hay thẻ (parking/cards) không phải tải kèm ảnh
+  await getDb().ref(`parking/snapshots/${id}`).set({
+    gate, takenAt: now, contentType: 'image/jpeg', size: buffer.length, imageBase64: buffer.toString('base64')
+  });
+  await getDb().ref(`parking/cameras/${gate}`).update({ lastSeen: now, lastSnapshot: id, lastSnapshotAt: now });
   return { id, used: Boolean(waiting) };
 }
 
-// Đường dẫn file ảnh theo id (null nếu id sai dạng – chặn đọc file ngoài thư mục ảnh)
-const snapshotPath = (id) => (SNAPSHOT_ID.test(id || '') ? path.join(SNAPSHOT_DIR, `${id}.jpg`) : null);
+// Ảnh JPEG theo id (null nếu id sai dạng hoặc ảnh đã xóa)
+async function loadSnapshot(id) {
+  if (!SNAPSHOT_ID.test(id || '')) return null;
+  const snapshot = (await getDb().ref(`parking/snapshots/${id}`).once('value')).val();
+  return snapshot ? Buffer.from(snapshot.imageBase64, 'base64') : null;
+}
+
+async function callOcr(buffer, query, signal) {
+  const response = await fetch(`${ocrUrl()}/ocr${query}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/jpeg' },
+    body: buffer,
+    signal
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return readPlate((await response.json()).detections);
+}
 
 // Ảnh → OCR → biển số. Dịch vụ OCR lỗi/tắt thì trả error để ghi chú vào lịch sử, không làm hỏng lượt qua cổng.
 async function recognizePlate(buffer) {
+  const signal = AbortSignal.timeout(env('OCR_TIMEOUT_MS', 8000)); // tính chung cho cả 2 lần đọc
+  let result;
   try {
-    const response = await fetch(`${ocrUrl()}/ocr`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'image/jpeg' },
-      body: buffer,
-      signal: AbortSignal.timeout(env('OCR_TIMEOUT_MS', 8000))
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const { detections } = await response.json();
-    return readPlate(detections);
+    result = await callOcr(buffer, '', signal);
   } catch (error) {
     console.error(`[OCR] Không gọi được dịch vụ OCR ${ocrUrl()}: ${error.message}`);
     return { plate: '', confidence: 0, text: '', error: 'OCR_OFFLINE' };
   }
+  if (result.plate) return result;
+
+  // Không ra biển số: có thể camera cho ảnh lật ngang (chữ ngược như soi gương) → lật lại đọc thêm một lần
+  const mirrored = await callOcr(buffer, '?mirror=1', signal).catch(() => null);
+  if (!mirrored || !mirrored.plate) return result;
+  console.warn('[OCR] Ảnh camera bị lật ngang: đổi CAM_HMIRROR trong firmware/include/cam_config.h rồi nạp lại camera.');
+  return mirrored;
 }
 
 // Chụp và đọc biển số ở một cổng. null nếu cổng này không có camera online.
@@ -100,14 +118,16 @@ async function isOcrOnline() {
   }
 }
 
-// Xóa ảnh cũ hơn SNAPSHOT_KEEP_DAYS ngày (mặc định 30) để không đầy ổ cứng
+// Xóa ảnh cũ hơn SNAPSHOT_KEEP_DAYS ngày (mặc định 30) để không đầy Firebase (gói miễn phí 1 GB).
+// id bắt đầu bằng thời điểm chụp nên lọc theo khóa là đủ; xóa từng đợt 50 ảnh cho nhẹ.
 async function cleanupSnapshots() {
   const cutoff = Date.now() - env('SNAPSHOT_KEEP_DAYS', 30) * DAY_MS;
-  const files = await fs.promises.readdir(SNAPSHOT_DIR).catch(() => []);
-  for (const file of files) {
-    const takenAt = Number(file.split('-')[0]);
-    if (takenAt && takenAt < cutoff) await fs.promises.unlink(path.join(SNAPSHOT_DIR, file)).catch(() => {});
+  const ref = getDb().ref('parking/snapshots');
+  for (;;) {
+    const old = (await ref.orderByKey().endAt(String(cutoff)).limitToFirst(50).once('value')).val();
+    if (!old) return;
+    await ref.update(Object.fromEntries(Object.keys(old).map((id) => [id, null])));
   }
 }
 
-module.exports = { getCameras, saveSnapshot, snapshotPath, recognizePlate, capturePlate, isOcrOnline, cleanupSnapshots, CAMERA_ONLINE_MS };
+module.exports = { getCameras, saveSnapshot, loadSnapshot, recognizePlate, capturePlate, isOcrOnline, cleanupSnapshots, CAMERA_ONLINE_MS };

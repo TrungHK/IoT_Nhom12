@@ -21,12 +21,12 @@ flowchart TD
 
     subgraph Layer1 ["1. LỚP THIẾT BỊ (Device Layer)"]
         ESP32["Vi điều khiển ESP32\n- Quét cảm biến, kiểm tra thẻ\n- Điều khiển thanh chắn & hiển thị"]
-        Sensors["4 × HC-SR04 (Đo khoảng cách)"]
+        Sensors["4 × Cảm biến hồng ngoại (Phát hiện xe)"]
         RFID["2 × RC522 (Cổng vào & Cổng ra)"]
         Actuators["2 × Servo SG90 (Barriers)"]
         LCD["LCD 16x2 I2C (Số chỗ trống)"]
 
-        Sensors -- GPIO Trig/Echo --> ESP32
+        Sensors -- GPIO OUT --> ESP32
         RFID -- SPI Bus (SS1, SS2) --> ESP32
         ESP32 -- PWM --> Actuators
         ESP32 -- I2C --> LCD
@@ -43,7 +43,7 @@ flowchart TD
 ## 2. Trách nhiệm của từng lớp
 1. **Lớp Thiết bị (Device Layer):**
    - Vi điều khiển trung tâm ESP32 quản lý phần cứng cục bộ.
-   - 4 cảm biến siêu âm HC-SR04 lấy mẫu định kỳ 2 giây/lần.
+   - 4 cảm biến hồng ngoại lấy mẫu mỗi 50 ms (lọc nhiễu 3 lần đọc), gửi trạng thái mỗi 2 giây.
    - 2 đầu đọc RFID RC522 kiểm tra thẻ quẹt tại 2 cổng độc lập.
    - 2 động cơ servo SG90 nâng hạ thanh chắn trong 4 giây.
    - Màn hình LCD 16x2 báo số chỗ trống tức thời cho tài xế.

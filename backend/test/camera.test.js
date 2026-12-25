@@ -2,12 +2,8 @@
 // Dùng camera giả và dịch vụ OCR giả: "ảnh" chính là chuỗi biển số, dòng cách nhau bởi "|".
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
 const http = require('http');
-const os = require('os');
-const path = require('path');
 
-process.env.SNAPSHOT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-snapshots-'));
 process.env.CAMERA_TIMEOUT_MS = '300';
 
 const app = require('../src/app');
@@ -16,7 +12,7 @@ const { TOPICS, setMqttClient } = require('../src/config/mqtt');
 const { sampleData } = require('../src/config/sampleData');
 const { handleMessage } = require('../src/services/bridgeService');
 const { handleCardSwipe } = require('../src/services/parkingService');
-const { saveSnapshot } = require('../src/services/cameraService');
+const { saveSnapshot, cleanupSnapshots } = require('../src/services/cameraService');
 
 let ocrServer;
 let apiServer;
@@ -24,12 +20,14 @@ let apiUrl;
 let published = [];
 const cameraImage = {}; // ảnh camera giả sẽ "chụp" ở mỗi cổng; undefined = camera không phản hồi
 
-// OCR giả: mỗi dòng của "ảnh" thành một vùng chữ xếp từ trên xuống
+// OCR giả: mỗi dòng của "ảnh" thành một vùng chữ xếp từ trên xuống. "NGUOC:<biển>" = ảnh lật ngang, chỉ đọc được khi ?mirror=1
 function fakeOcr(req, res) {
   if (req.method === 'GET') return res.end(JSON.stringify({ status: 'OK' })); // /health
   let body = '';
   req.on('data', (chunk) => (body += chunk));
   req.on('end', () => {
+    const [, mirroredText] = /^NGUOC:(.*)$/.exec(body) || [];
+    if (mirroredText !== undefined) body = req.url === '/ocr?mirror=1' ? mirroredText : 'CITC-|-3J08';
     const detections = body
       .split('|')
       .filter(Boolean)
@@ -50,7 +48,6 @@ test.before(async () => {
 test.after(() => {
   ocrServer.close();
   apiServer.close();
-  fs.rmSync(process.env.SNAPSHOT_DIR, { recursive: true, force: true });
 });
 
 async function reset({ cameras = true } = {}) {
@@ -94,7 +91,9 @@ test('Vào và ra cùng một xe: biển khớp, mở cổng, lưu ảnh', async
   assert.equal(entry.reason, 'OK_ENTRY');
   assert.equal(entry.log.plate, '29A12345');
   assert.equal(entry.log.plateCheck, 'NO_REFERENCE', 'thẻ thành viên không lưu biển cố định, ghi nhận biển lúc vào để so lúc ra');
-  assert.ok(fs.existsSync(path.join(process.env.SNAPSHOT_DIR, `${entry.log.snapshot}.jpg`)));
+  const saved = await read(`parking/snapshots/${entry.log.snapshot}`);
+  assert.equal(saved.gate, 'entry');
+  assert.equal(Buffer.from(saved.imageBase64, 'base64').toString(), '29A-123.45', 'ảnh lưu trên Firebase dạng base64');
   const card = await read('parking/cards/E34B192A');
   assert.equal(card.entryPlate, '29A12345');
   assert.equal(card.entrySnapshot, entry.log.snapshot);
@@ -262,6 +261,66 @@ test('OCR không đọc được biển lúc vào: gắn cờ needsManualPlate, 
   assert.equal((await swipe('exit', 'E34B192A')).reason, 'PLATE_MISMATCH');
   cameraImage.exit = '29A-555.66';
   assert.equal((await swipe('exit', 'E34B192A')).reason, 'OK_EXIT');
+});
+
+test('Ảnh camera bị lật ngang: lật lại rồi đọc được biển', async () => {
+  await reset();
+  cameraImage.entry = 'NGUOC:30E.7779';
+  const entry = await swipe('entry', 'E34B192A');
+  assert.equal(entry.log.plate, '30E7779');
+  assert.equal((await read('parking/cards/E34B192A')).entryPlate, '30E7779');
+  cameraImage.exit = 'NGUOC:51G-678.90';
+  assert.equal((await swipe('exit', 'E34B192A')).reason, 'PLATE_MISMATCH');
+});
+
+test('Ảnh gửi bù của lượt cũ không bị ghép vào xe đang chờ', async () => {
+  await reset();
+  const waiting = swipe('entry', 'E34B192A'); // camera chưa kịp gửi ảnh của lượt này
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const late = await saveSnapshot('entry', 'lenh-cu', Buffer.from('51G-678.90'));
+  assert.equal(late.used, false);
+  assert.ok(await read(`parking/snapshots/${late.id}`), 'ảnh cũ vẫn được lưu');
+  assert.equal((await waiting).log.plateCheck, 'NO_IMAGE');
+});
+
+test('Quẹt lại trong lúc chờ camera: chỉ ghi một lượt, mở cổng một lần', async () => {
+  await reset();
+  const first = swipe('entry', 'E34B192A'); // camera không trả ảnh nên phải chờ hết CAMERA_TIMEOUT_MS
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await assert.rejects(swipe('entry', 'E34B192A'), { status: 409 });
+  assert.equal(await handleCardSwipe({ gate: 'entry', uid: 'E34B192A', source: 'rfid' }), null);
+  assert.equal((await first).reason, 'OK_ENTRY');
+  assert.equal(Object.keys(await read('parking/logs')).length, 1);
+  assert.equal(published.filter((m) => m.topic === TOPICS.barrierCmd).length, 1);
+});
+
+test('Bấm nút mở cổng tại chỗ: ghi lịch sử kèm ảnh, không gửi thêm lệnh mở', async () => {
+  await reset();
+  cameraImage.exit = '51G-678.90';
+  await handleMessage(TOPICS.barrierEvent, { gate: 'exit', action: 'OPEN', source: 'button' });
+  const log = await lastLog();
+  assert.equal(log.source, 'button');
+  assert.equal(log.reason, 'MANUAL');
+  assert.equal(log.plate, '51G67890');
+  assert.ok(await read(`parking/snapshots/${log.snapshot}`));
+  assert.ok(!barrierOpened('exit'));
+});
+
+test('Camera báo cảm biến ảnh lỗi: coi như không có camera, không bắt xe chờ', async () => {
+  await reset();
+  await handleMessage(TOPICS.cameraStatus, { gate: 'entry', cameraReady: false });
+  assert.equal((await swipe('entry', 'E34B192A')).reason, 'OK_ENTRY');
+  assert.ok(!published.some((m) => m.topic === TOPICS.captureCmd));
+});
+
+test('Dọn ảnh quá hạn, giữ ảnh mới', async () => {
+  await reset();
+  const old = Date.now() - 31 * 24 * 60 * 60 * 1000;
+  const images = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`${old + i}-entry-aaaaaa`, { imageBase64: 'eA==' }]));
+  await getDb().ref('parking/snapshots').set(images);
+  const { id } = await saveSnapshot('entry', '', Buffer.from('moi'));
+  await cleanupSnapshots();
+  assert.deepEqual(Object.keys(await read('parking/snapshots')), [id]);
 });
 
 test('Thẻ bị từ chối thì không chụp ảnh', async () => {

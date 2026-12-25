@@ -8,5 +8,5 @@ pnpm-debug.log*
 # Thư viện cài bằng `npm install` / `pnpm install` – không commit (nặng, dễ conflict)
 node_modules/
 
-# Ảnh biển số ESP32-CAM chụp (dữ liệu từng máy, có biển số xe thật) – không commit
+# Ảnh biển số do bản backend cũ lưu trên máy (bản mới lưu trên Firebase) – không commit
 data/

@@ -15,7 +15,7 @@ function sampleData() {
       status: {
         availableSlots: 4,
         totalSlots: 4,
-        slots: [1, 2, 3, 4].map((id) => ({ id, isOccupied: false, distance: 120 })),
+        slots: [1, 2, 3, 4].map((id) => ({ id, isOccupied: false })),
         updatedAt: now
       },
       cards: {

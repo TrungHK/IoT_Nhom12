@@ -1,51 +1,49 @@
-# BẢNG PHÂN BỔ CHÂN (PINOUT) ESP32 DEVKIT V1 CHO HỆ THỐNG BÃI XE
+# BẢNG PHÂN BỔ CHÂN (PINOUT) ESP32-S3 DEVKITC-1 (N16R8) CHO HỆ THỐNG BÃI XE
+
+Khớp với `firmware/include/pinout.h`. Đổi dây thì sửa file đó.
 
 > [!WARNING]
-> **CẢNH BÁO MỨC ĐIỆN ÁP:** 
-> - Cảm biến siêu âm **HC-SR04** hoạt động ở mức **5V**. Tín hiệu chân **Echo** trả về mức 5V sẽ gây hỏng chân GPIO của ESP32 (chỉ chịu tối đa 3.3V).
-> - **BẮT BUỘC** dùng mạch phân áp gồm 2 điện trở (ví dụ: $R_1 = 1k\Omega$, $R_2 = 2k\Omega$) từ Echo về GND để hạ áp xuống $\approx 3.3V$ trước khi nối vào chân Echo GPIO của ESP32.
-> - Hai động cơ Servo SG90 tiêu thụ dòng lớn khi khởi động, **CẦN CẤP NGUỒN 5V NGOÀI** và nối chung chân **GND** với ESP32 để tránh reset vi điều khiển.
+> - Chân GPIO của ESP32-S3 chỉ chịu tối đa **3.3V**: cấp nguồn 3.3V cho cảm biến hồng ngoại để chân OUT không vượt mức này.
+> - Hai servo SG90 tiêu thụ dòng lớn khi khởi động, **cần cấp nguồn 5V ngoài** và nối chung **GND** với ESP32-S3 để tránh reset vi điều khiển.
 
----
+## 1. Màn hình LCD 16x2 (I2C, địa chỉ 0x27)
+| Chân LCD | Chân ESP32-S3 |
+| :--- | :--- |
+| **SDA** | **GPIO 21** |
+| **SCL** | **GPIO 9** |
 
-## 1. Màn hình LCD 16x2 (I2C)
-| Chân LCD I2C Module | Chân ESP32 | Ghi chú |
+## 2. Hai đầu đọc thẻ RC522 (SPI)
+Hai đầu đọc dùng chung SCK, MISO, MOSI, RST; phân biệt bằng chân SDA/SS. **Chỉ cấp 3.3V.**
+
+| Chân RC522 | Chân ESP32-S3 |
+| :--- | :--- |
+| **SCK** | **GPIO 18** (chung) |
+| **MISO** | **GPIO 10** (chung) |
+| **MOSI** | **GPIO 11** (chung) |
+| **RST** | **GPIO 2** (chung) |
+| **SDA / SS cổng vào** | **GPIO 5** |
+| **SDA / SS cổng ra** | **GPIO 4** |
+
+## 3. Hai servo SG90 (thanh chắn)
+| Servo | Chân tín hiệu | Nguồn |
 | :--- | :--- | :--- |
-| **GND** | GND | Nối mass chung |
-| **VCC** | 5V (VIN) | Cấp nguồn 5V cho đèn nền LCD |
-| **SDA** | **GPIO 21** | Đường dữ liệu I2C |
-| **SCL** | **GPIO 22** | Đường xung nhịp I2C |
+| **Cổng vào** | **GPIO 13** | 5V ngoài + GND chung |
+| **Cổng ra** | **GPIO 12** | 5V ngoài + GND chung |
 
----
+## 4. Nút bấm mở cổng dự phòng
+Nối giữa chân GPIO và GND (dùng điện trở kéo lên bên trong). Bấm là mở, kể cả khi mất mạng.
 
-## 2. Hai đầu đọc thẻ RFID RC522 (Giao tiếp SPI)
-Cả 2 đầu đọc **dùng chung** bus SPI chuẩn (SCK, MISO, MOSI, RST). Phân biệt bằng chân **SS / SDA** riêng biệt:
+| Nút | Chân ESP32-S3 |
+| :--- | :--- |
+| **Cổng vào** | **GPIO 17** |
+| **Cổng ra** | **GPIO 8** |
 
-| Chân RC522 | RC522 Cổng Vào (Entry) | RC522 Cổng Ra (Exit) | Chân ESP32 | Ghi chú |
-| :--- | :--- | :--- | :--- | :--- |
-| **3.3V** | 3.3V | 3.3V | **3V3** | **Tuyệt đối không cấp 5V vào RC522** |
-| **GND** | GND | GND | **GND** | Mass chung |
-| **RST** | RST | RST | **GPIO 2** | Nối chung chân Reset |
-| **MISO** | MISO | MISO | **GPIO 19** | SPI Master In Slave Out (Chung) |
-| **MOSI** | MOSI | MOSI | **GPIO 23** | SPI Master Out Slave In (Chung) |
-| **SCK** | SCK | SCK | **GPIO 18** | SPI Clock (Chung) |
-| **SDA / SS** | **SDA** | — | **GPIO 5** | **Slave Select Đầu đọc 1** |
-| **SDA / SS** | — | **SDA** | **GPIO 4** | **Slave Select Đầu đọc 2** |
+## 5. Bốn cảm biến hồng ngoại (vị trí đỗ)
+OUT xuống mức thấp khi có xe (đổi `IR_OCCUPIED_LEVEL` trong `config.h` nếu cảm biến hoạt động ngược lại).
 
----
-
-## 3. Hai động cơ Servo SG90 (PWM Điều khiển Thanh chắn)
-| Linh kiện | Chân tín hiệu | Chân ESP32 | Nguồn cấp |
-| :--- | :--- | :--- | :--- |
-| **Servo Cổng Vào** | Vàng / Cam (Signal) | **GPIO 13** | 5V Ngoài (Đỏ) + GND chung (Nâu/Đen) |
-| **Servo Cổng Ra** | Vàng / Cam (Signal) | **GPIO 12** | 5V Ngoài (Đỏ) + GND chung (Nâu/Đen) |
-
----
-
-## 4. Bốn Cảm biến Siêu âm HC-SR04 (Đo khoảng cách vị trí đỗ)
-| Vị trí | Chân Trig (Output từ ESP32) | Chân Echo (Input vào ESP32 qua cầu phân áp) | Ghi chú |
-| :--- | :--- | :--- | :--- |
-| **Ô số 1 (Slot 1)** | **GPIO 25** | **GPIO 26** | Phân áp Echo 5V -> 3.3V |
-| **Ô số 2 (Slot 2)** | **GPIO 27** | **GPIO 14** | Phân áp Echo 5V -> 3.3V |
-| **Ô số 3 (Slot 3)** | **GPIO 32** | **GPIO 33** | Phân áp Echo 5V -> 3.3V |
-| **Ô số 4 (Slot 4)** | **GPIO 15** | **GPIO 34** | GPIO 34 là Input-only, rất chuẩn cho Echo |
+| Vị trí | Chân OUT |
+| :--- | :--- |
+| **Ô số 1** | **GPIO 6** |
+| **Ô số 2** | **GPIO 7** |
+| **Ô số 3** | **GPIO 15** |
+| **Ô số 4** | **GPIO 16** |

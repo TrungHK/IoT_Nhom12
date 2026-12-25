@@ -39,7 +39,7 @@ test('checkCard: quy tắc cổng vào/ra', () => {
 
 test('MQTT status: lưu trạng thái bãi và đánh dấu ESP32 online', async () => {
   reset();
-  await handleMessage(TOPICS.status, { available: 3, total: 4, slots: [{ id: 1, isOccupied: true, distance: 6 }] });
+  await handleMessage(TOPICS.status, { available: 3, total: 4, slots: [{ id: 1, isOccupied: true }] });
   const status = await read('parking/status');
   assert.equal(status.availableSlots, 3);
   assert.equal(status.totalSlots, 4);

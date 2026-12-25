@@ -3,10 +3,7 @@ import { Car, CheckCircle2, AlertCircle, Activity, ArrowDownUp, WifiOff, DoorOpe
 import { useParking } from '../context/ParkingContext';
 import { useAuth } from '../context/AuthContext';
 import LogTable from '../components/LogTable';
-import Notice, { useNotice } from '../components/common/Notice';
-import { PlateComparison } from '../components/PlateCamera';
-import { ROLES } from '../utils/permissions';
-import { GATE_LABELS, formatPlate, formatTime, sensorState } from '../utils/format';
+import { formatTime } from '../utils/format';
 
 const BARRIER_LABELS = { OPEN: 'ĐANG MỞ', CLOSED: 'ĐANG ĐÓNG', CLOSE: 'ĐANG ĐÓNG' };
 
@@ -155,7 +152,7 @@ export default function OverviewPage() {
           <div>
             <div className="card-title">Sơ đồ {totalSlots || ''} vị trí đỗ xe</div>
             <div className="card-subtitle">
-              Cảm biến siêu âm HC-SR04 qua ESP32 · cập nhật lúc {formatTime(updatedAt)} (tự làm mới mỗi 5 giây)
+              Cảm biến hồng ngoại qua ESP32 · cập nhật lúc {formatTime(updatedAt)} (tự làm mới mỗi 5 giây)
             </div>
           </div>
           <span className={`badge ${availableSlots > 0 ? 'badge-success' : 'badge-danger'}`}>
@@ -169,7 +166,6 @@ export default function OverviewPage() {
           <div className="grid-4">
             {slots.map((slot) => {
               const occupied = slot.isOccupied;
-              const sensor = sensorState(slot.distance);
               return (
                 <div key={slot.id} className={`slot-card ${occupied ? 'slot-occupied' : 'slot-free'}`}>
                   <div className="slot-header">
@@ -181,13 +177,6 @@ export default function OverviewPage() {
                     )}
                   </div>
                   <Car size={52} color={occupied ? '#ef4444' : '#475569'} style={{ opacity: occupied ? 1 : 0.35 }} />
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {sensor.ok ? (
-                      <>Khoảng cách đo: <span className="mono" style={{ color: 'var(--text-primary)' }}>{slot.distance} cm</span></>
-                    ) : (
-                      <span style={{ color: 'var(--warning)' }}>Cảm biến: {sensor.label}</span>
-                    )}
-                  </div>
                 </div>
               );
             })}

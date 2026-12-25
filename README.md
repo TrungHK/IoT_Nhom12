@@ -8,16 +8,19 @@ Dự án IoT hoàn chỉnh theo mô hình kiến trúc **4 lớp tiêu chuẩn**
 
 ```text
 IoT_Nhom12/
-├── firmware/                 # [LỚP 1] Firmware ESP32 (PlatformIO C++)
-│   ├── platformio.ini        # Cấu hình board esp32dev, thư viện
+├── firmware/                 # [LỚP 1] Firmware ESP32-S3 chính + 2 ESP32-S3 CAM (PlatformIO C++)
+│   ├── platformio.ini        # 4 cấu hình: esp32-s3-devkitc-1, sensor-test, cam-entry, cam-exit
 │   ├── include/
-│   │   ├── config.h          # Cấu hình Wi-Fi, MQTT Broker, ngưỡng khoảng cách
+│   │   ├── config.h          # MQTT Broker, cảm biến, thời gian mở cổng
+│   │   ├── secrets.example.h # Mẫu Wi-Fi + khóa camera (chép thành secrets.h, không commit)
+│   │   ├── cam_config.h      # Địa chỉ backend, chiều ảnh, chân của ESP32-S3 CAM
 │   │   ├── pinout.h          # Bảng phân bổ chân GPIO, SPI, I2C, PWM
 │   │   └── mqtt_topics.h     # Định nghĩa các MQTT topics
 │   └── src/
-│       └── main.cpp          # Vòng lặp chính, quét cảm biến, quẹt thẻ, MQTT
+│       ├── main.cpp          # Vòng lặp chính, quét cảm biến, quẹt thẻ, MQTT
+│       └── cam_main.cpp      # Camera: nhận lệnh chụp qua MQTT, gửi ảnh JPEG lên backend
 │
-├── camera-firmware/          # [LỚP 1] ESP32-CAM chụp biển số ở cổng vào/ra (mỗi cổng một board)
+├── camera-firmware/          # [LỚP 1] Bản thay thế cho board ESP32-CAM AI-Thinker (nếu không dùng ESP32-S3 CAM)
 │   ├── include/camera_config.h  # Cổng của camera, địa chỉ backend, kích thước ảnh
 │   ├── include/secrets.example.h # Mẫu Wi-Fi + khóa camera (chép thành secrets.h, không commit)
 │   └── src/main.cpp          # Nhận lệnh chụp qua MQTT, gửi ảnh JPEG lên backend
@@ -74,14 +77,16 @@ IoT_Nhom12/
 ### 1. Nạp Firmware ESP32 (Lớp Thiết bị)
 1. Cài đặt tiện ích mở rộng **PlatformIO IDE** trong VS Code.
 2. Mở thư mục `firmware/`.
-3. Kiểm tra file `include/config.h` và cập nhật thông tin mạng:
+3. Chép `include/secrets.example.h` thành `include/secrets.h` rồi điền Wi-Fi:
    ```cpp
    #define WIFI_SSID     "Ten_Wifi_Cua_Ban"
    #define WIFI_PASSWORD "Mat_Khau_Wifi"
    ```
-   Repo đang để công khai: đừng commit mật khẩu Wi-Fi thật lên git.
+   Repo đang để công khai: `secrets.h` đã có trong `.gitignore`, đừng ghi mật khẩu thật vào file khác.
 4. Đấu nối phần cứng theo hướng dẫn trong [docs/PINOUT_DIAGRAM.md](docs/PINOUT_DIAGRAM.md).
-5. Bấm nút **Build** và **Upload** để nạp code vào ESP32.
+5. Chọn cấu hình `esp32-s3-devkitc-1`, bấm **Build** và **Upload**. Kiểm tra dây khi chưa có mạng: dùng `sensor-test`.
+6. Camera: sửa `BACKEND_URL` trong `include/cam_config.h` thành IP máy chạy backend, rồi nạp `cam-entry` cho camera cổng vào
+   và `cam-exit` cho camera cổng ra. Mở `http://<IP camera>/snapshot`: chữ bị ngược thì đổi `CAM_HMIRROR`.
 
 ---
 
@@ -128,11 +133,10 @@ Chi tiết API, MQTT và cách nối Firebase: xem [backend/API.md](backend/API.
 ### 4. Camera biển số (tùy chọn)
 Chụp biển số khi xe vào và xe ra, đọc bằng OCR, so sánh 2 biển: khác nhau thì **không mở cổng ra** và báo nhân viên
 trên trang *Vận hành cổng* (kèm ảnh lúc vào/lúc ra). Không có camera thì hệ thống vẫn chạy như cũ.
-> ⚠️ Firmware ESP32 chính hiện vẫn tự mở thanh chắn ngay khi quẹt thẻ, nên việc chặn xe (thẻ không hợp lệ, lệch biển số) chưa có
-> tác dụng trên phần cứng thật. Cần bỏ `openEntryBarrier()` / `openExitBarrier()` sau khi gửi `rfid/event` trong `firmware/src/main.cpp`
-> để chỉ mở cổng khi backend gửi `cmd/barrier`.
+> Thanh chắn chỉ mở khi backend đồng ý (`cmd/barrier`), khi nhân viên bấm nút ở cổng, hoặc khi mất mạng mà thẻ có trong danh sách
+> đã đồng bộ. Backend tắt thì quẹt thẻ không mở cổng: dùng nút bấm.
 1. Chạy dịch vụ OCR trên máy chạy backend: xem [ocr-service/README.md](ocr-service/README.md).
-2. Nạp ESP32-CAM cho từng cổng: xem [camera-firmware/README.md](camera-firmware/README.md).
+2. Nạp ESP32-S3 CAM cho từng cổng (mục 1, bước 6). Dùng board ESP32-CAM AI-Thinker thì xem [camera-firmware/README.md](camera-firmware/README.md).
    Chưa có board thì thử bằng camera giả với ảnh mẫu: `npm run camera` trong `backend/`.
 3. Luồng chi tiết và các trường hợp đặc biệt: mục *Camera biển số* trong [backend/API.md](backend/API.md).
 
@@ -144,4 +148,4 @@ trên trang *Vận hành cổng* (kèm ảnh lúc vào/lúc ra). Không có came
 - [x] **Hiển thị tại chỗ:** LCD 16x2 đếm lùi số chỗ trống `Slots: X/4`.
 - [x] **Điều khiển khẩn cấp:** Nút mở thanh chắn thủ công ngay trên Dashboard Web.
 - [x] **Lịch sử chi tiết:** Ghi nhận nhật ký lượt xe vào ra theo từng giây.
-- [x] **Camera biển số:** ESP32-CAM chụp biển khi xe vào/ra, OCR đọc biển, xe ra khác biển lúc vào thì bị giữ lại chờ nhân viên kiểm tra.
+- [x] **Camera biển số:** ESP32-S3 CAM chụp biển khi xe vào/ra, OCR đọc biển, xe ra khác biển lúc vào thì bị giữ lại chờ nhân viên kiểm tra.

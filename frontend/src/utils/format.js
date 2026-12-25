@@ -54,7 +54,7 @@ export const PLATE_CHECKS = {
 };
 
 export const GATE_LABELS = { entry: 'Cổng vào', exit: 'Cổng ra' };
-export const SOURCE_LABELS = { rfid: 'Đầu đọc RFID', web: 'Nhân viên nhập', manual: 'Mở thủ công' };
+export const SOURCE_LABELS = { rfid: 'Đầu đọc RFID', web: 'Nhân viên nhập', manual: 'Mở thủ công', button: 'Nút bấm ở cổng' };
 export const CARD_TYPE_LABELS = { resident: 'Thành viên', guest: 'Guest', manual: 'Thủ công' };
 
 // Trạng thái thẻ: active | blocked | returned (thẻ khách đã thu hồi) | expired (thẻ khách quá hạn)
@@ -68,13 +68,6 @@ export const CARD_STATUS = {
 export function cardStatusOf(card, now = Date.now()) {
   if (card.status === 'active' && card.expiresAt && now > card.expiresAt) return 'expired';
   return CARD_STATUS[card.status] ? card.status : 'active';
-}
-
-// HC-SR04: firmware trả 999 khi không nhận được tiếng vọng; tầm đo thực tế 2–400 cm
-export function sensorState(distance) {
-  if (distance === undefined || distance === null) return { ok: false, label: 'Chưa có dữ liệu' };
-  if (distance >= 400 || distance <= 1) return { ok: false, label: 'Không đo được' };
-  return { ok: true, label: 'Hoạt động bình thường' };
 }
 
 // Chuỗi CSV (Excel đọc được tiếng Việt nhờ BOM)

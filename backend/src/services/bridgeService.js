@@ -1,11 +1,11 @@
 // Cầu nối MQTT (ESP32) ↔ CSDL
 const { getDb } = require('../config/firebase');
 const { TOPICS, initMQTT } = require('../config/mqtt');
-const { GATES, handleCardSwipe, publishWhitelist } = require('./parkingService');
+const { GATES, handleCardSwipe, recordButtonOpen, publishWhitelist } = require('./parkingService');
 
 // Các trường tình trạng thiết bị ESP32 gửi trong telemetry (UC12)
 const DEVICE_FIELDS = ['ipAddress', 'wifiRssi', 'uptime', 'rfidEntryStatus', 'rfidExitStatus', 'lcdStatus', 'entryBarrier', 'exitBarrier'];
-const CAMERA_FIELDS = ['ipAddress', 'wifiRssi', 'uptime'];
+const CAMERA_FIELDS = ['ipAddress', 'wifiRssi', 'uptime', 'cameraReady'];
 
 async function handleMessage(topic, data) {
   const db = getDb();
@@ -22,6 +22,8 @@ async function handleMessage(topic, data) {
     await db.ref('parking/device').update({ lastSeen: now });
   } else if (topic === TOPICS.rfidEvent) {
     await handleCardSwipe({ gate: data.gate, uid: data.uid, source: 'rfid' });
+  } else if (topic === TOPICS.barrierEvent && GATES.includes(data.gate)) {
+    await recordButtonOpen(data.gate);
   } else if (topic === TOPICS.telemetry) {
     const device = { lastSeen: now };
     for (const field of DEVICE_FIELDS) if (data[field] !== undefined) device[field] = data[field];
