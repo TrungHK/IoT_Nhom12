@@ -6,23 +6,19 @@
       "slots": [
         {
           "id": 1,
-          "isOccupied": false,
-          "distance": 120
+          "isOccupied": false
         },
         {
           "id": 2,
-          "isOccupied": false,
-          "distance": 120
+          "isOccupied": false
         },
         {
           "id": 3,
-          "isOccupied": false,
-          "distance": 120
+          "isOccupied": false
         },
         {
           "id": 4,
-          "isOccupied": false,
-          "distance": 120
+          "isOccupied": false
         }
       ],
       "updatedAt": 1765990800000

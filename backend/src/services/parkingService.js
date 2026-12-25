@@ -39,6 +39,7 @@ function checkCard(card, gate, status, now = Date.now()) {
 // Đầu đọc có thể gửi lặp khi thẻ đặt lâu: bỏ qua cùng thẻ, cùng cổng trong 3 giây
 const DEBOUNCE_MS = 3000;
 const recentSwipes = new Map();
+const processing = new Set(); // thẻ đang chờ camera + OCR (vài giây): không xử lý thêm lượt thứ hai cùng lúc
 
 // Kết quả so biển số camera đọc được với biển dự kiến:
 //   MATCH | SIMILAR (lệch 1 ký tự, thường do OCR) | MISMATCH | UNREADABLE (không đọc ra biển số)
@@ -81,8 +82,20 @@ async function handleCardSwipe({ gate, uid, source = 'rfid', by = '', skipPlateC
   const now = Date.now();
   const swipeKey = `${gate}:${cardUid}`;
   if (source === 'rfid' && now - (recentSwipes.get(swipeKey) || 0) < DEBOUNCE_MS) return null;
-  recentSwipes.set(swipeKey, now);
+  if (processing.has(cardUid)) {
+    if (source === 'rfid') return null;
+    throw httpError(409, 'Thẻ đang được xử lý, chờ vài giây rồi thử lại');
+  }
+  processing.add(cardUid);
+  try {
+    return await processSwipe({ gate, cardUid, source, by, skipPlateCheck, now });
+  } finally {
+    processing.delete(cardUid);
+    recentSwipes.set(swipeKey, Date.now());
+  }
+}
 
+async function processSwipe({ gate, cardUid, source, by, skipPlateCheck, now }) {
   const db = getDb();
   const cardRef = db.ref(`parking/cards/${cardUid}`);
   const [cardSnapshot, statusSnapshot] = await Promise.all([
@@ -110,7 +123,7 @@ async function handleCardSwipe({ gate, uid, source = 'rfid', by = '', skipPlateC
     cardType: card ? card.cardType || 'resident' : 'unknown',
     ownerName: (card && card.ownerName) || '',
     licensePlate: (card && card.licensePlate) || '',
-    source, // 'rfid' | 'web'
+    source, // 'rfid' | 'web' (mở bằng nút bấm / mở thủ công trên web ghi ở chỗ khác)
     by,
     timestamp: now,
     ...plateInfo
@@ -146,6 +159,27 @@ async function handleCardSwipe({ gate, uid, source = 'rfid', by = '', skipPlateC
   return { ...decision, card, log };
 }
 
+// Nhân viên bấm nút ở cổng: ESP32 đã mở thanh chắn, backend chụp ảnh (nếu có camera) và ghi lịch sử
+async function recordButtonOpen(gate) {
+  const timestamp = Date.now();
+  const plateInfo = await inspectPlate(gate, {});
+  await getDb().ref('parking/logs').push({
+    gate,
+    uid: '',
+    action: gate === 'entry' ? 'IN' : 'OUT',
+    result: 'SUCCESS',
+    reason: 'MANUAL',
+    message: 'Mở cổng bằng nút bấm',
+    cardType: 'manual',
+    ownerName: '',
+    licensePlate: '',
+    source: 'button',
+    by: '',
+    timestamp,
+    ...plateInfo
+  });
+}
+
 // Danh sách thẻ được phép vào (retained) để ESP32 tự quyết khi tạm mất kết nối backend
 async function publishWhitelist() {
   const cards = (await getDb().ref('parking/cards').once('value')).val() || {};
@@ -153,4 +187,4 @@ async function publishWhitelist() {
   publish(TOPICS.cardsSync, { count: uids.length, uids, updatedAt: Date.now() }, { qos: 1, retain: true });
 }
 
-module.exports = { GATES, checkCard, checkPlate, handleCardSwipe, publishWhitelist };
+module.exports = { GATES, checkCard, checkPlate, handleCardSwipe, recordButtonOpen, publishWhitelist };

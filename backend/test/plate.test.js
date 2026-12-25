@@ -15,6 +15,7 @@ test('toPlate: chuẩn hóa và sửa nhầm chữ ↔ số theo vị trí', () 
   assert.equal(toPlate('298-123.45'), '29B12345', 'ký tự thứ 3 phải là chữ: 8→B');
   assert.equal(toPlate('VIET NAM'), '');
   assert.equal(toPlate('123'), '');
+  assert.equal(toPlate('00B-1012'), '', 'không có mã tỉnh dưới 11 – hay gặp khi ảnh bị lật ngang');
   assert.equal(normalizePlate(' 29a-123.45 '), '29A12345');
 });
 

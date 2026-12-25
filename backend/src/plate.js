@@ -4,8 +4,8 @@
 //   ô tô 1 dòng  "30F-999.11"      → "30F99911"
 //   ô tô 2 dòng  "51LD" / "123.45" → "51LD12345"
 //   xe máy       "29-H1" / "234.56"→ "29H123456"
-// Mẫu chung: 2 số mã tỉnh + 1–2 chữ cái sê-ri + 4–6 chữ số.
-const PLATE_PATTERN = /^\d{2}[A-Z]{1,2}\d{4,6}$/;
+// Mẫu chung: 2 số mã tỉnh (từ 11 trở lên) + 1–2 chữ cái sê-ri + 4–6 chữ số.
+const PLATE_PATTERN = /^(1[1-9]|[2-9]\d)[A-Z]{1,2}\d{4,6}$/;
 
 // OCR hay nhầm chữ ↔ số giống nhau. Biết vị trí nào phải là số, vị trí nào phải là chữ thì sửa lại được.
 const TO_DIGIT = { O: '0', D: '0', Q: '0', U: '0', I: '1', L: '1', J: '1', Z: '2', A: '4', S: '5', G: '6', T: '7', B: '8' };

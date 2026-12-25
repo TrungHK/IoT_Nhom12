@@ -4,6 +4,7 @@ Backend gửi ảnh ESP32-CAM chụp ở cổng, dịch vụ này trả về cá
 Việc ghép chữ thành biển số Việt Nam và so sánh biển vào/ra nằm ở backend (backend/src/plate.js).
 
     POST /ocr      body: ảnh JPEG/PNG   → {"detections": [{"text", "confidence", "box": [x1, y1, x2, y2]}], "ms": 850}
+    POST /ocr?mirror=1                  → như trên, nhưng lật ngang ảnh trước khi đọc (ảnh camera bị ngược như soi gương)
     GET  /health                        → {"status": "OK"}
 
 Chạy:  python app.py            (mặc định http://127.0.0.1:8000, đổi bằng biến OCR_HOST / OCR_PORT)
@@ -48,10 +49,12 @@ def read_text(gray):
     return reader.readtext(gray, allowlist=ALLOWLIST, paragraph=False, canvas_size=MAX_SIDE)
 
 
-def recognize(data: bytes):
+def recognize(data: bytes, mirror: bool = False):
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError("Không đọc được ảnh (cần JPEG/PNG)")
+    if mirror:
+        image = cv2.flip(image, 1)
     # Ảnh lớn (VD UXGA 1600x1200) thu nhỏ về MAX_SIDE cho nhanh; ảnh nhỏ giữ nguyên
     height, width = image.shape[:2]
     scale = min(1.0, MAX_SIDE / max(height, width))
@@ -91,14 +94,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "Không có đường dẫn này"})
 
     def do_POST(self):
-        if self.path != "/ocr":
+        path, _, query = self.path.partition("?")
+        if path != "/ocr":
             return self.send_json(404, {"error": "Không có đường dẫn này"})
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= MAX_BYTES:
             return self.send_json(400, {"error": "Cần gửi ảnh (tối đa 5 MB)"})
         started = time.time()
         try:
-            detections = recognize(self.rfile.read(length))
+            detections = recognize(self.rfile.read(length), mirror=query == "mirror=1")
         except ValueError as error:
             return self.send_json(400, {"error": str(error)})
         ms = round((time.time() - started) * 1000)

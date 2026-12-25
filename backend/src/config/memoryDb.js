@@ -1,5 +1,6 @@
 // CSDL tạm trong RAM, mô phỏng phần nhỏ API Firebase Realtime Database mà backend dùng:
-// ref(path).once('value') / set / update / push / remove và orderByChild().startAt().endAt().limitToLast()
+// ref(path).once('value') / set / update / push / remove, orderByChild().startAt().endAt().limitToLast()
+// và orderByKey().endAt().limitToFirst()
 function createMemoryDb(initialData = {}) {
   let root = structuredClone(initialData);
   let pushCounter = 0;
@@ -30,18 +31,21 @@ function createMemoryDb(initialData = {}) {
   });
 
   function query(p, opts) {
+    const valueOf = (key, item) => (opts.byKey ? key : item?.[opts.child]);
     return {
       startAt: (v) => query(p, { ...opts, start: v }),
       endAt: (v) => query(p, { ...opts, end: v }),
       limitToLast: (n) => query(p, { ...opts, last: n }),
+      limitToFirst: (n) => query(p, { ...opts, first: n }),
       once: async () => {
         let rows = Object.entries(read(p) || {})
-          .filter(([, item]) => {
-            const v = item?.[opts.child];
+          .filter(([key, item]) => {
+            const v = valueOf(key, item);
             return (opts.start === undefined || v >= opts.start) && (opts.end === undefined || v <= opts.end);
           })
-          .sort((a, b) => (a[1]?.[opts.child] ?? 0) - (b[1]?.[opts.child] ?? 0));
+          .sort((a, b) => (opts.byKey ? (a[0] < b[0] ? -1 : 1) : (valueOf(...a) ?? 0) - (valueOf(...b) ?? 0)));
         if (opts.last) rows = rows.slice(-opts.last);
+        if (opts.first) rows = rows.slice(0, opts.first);
         return snapshot(rows.length ? Object.fromEntries(rows) : null);
       }
     };
@@ -62,7 +66,8 @@ function createMemoryDb(initialData = {}) {
         if (value !== undefined) write(`${p}/${key}`, value);
         return ref(`${p}/${key}`);
       },
-      orderByChild: (child) => query(p, { child })
+      orderByChild: (child) => query(p, { child }),
+      orderByKey: () => query(p, { byKey: true })
     };
   }
 

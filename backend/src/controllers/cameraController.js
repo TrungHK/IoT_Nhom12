@@ -1,7 +1,6 @@
 const crypto = require('crypto');
-const fs = require('fs');
 const { GATES } = require('../services/parkingService');
-const { saveSnapshot, snapshotPath } = require('../services/cameraService');
+const { saveSnapshot, loadSnapshot } = require('../services/cameraService');
 const { httpError } = require('../utils');
 
 // ESP32-CAM gửi header X-Camera-Key = CAMERA_API_KEY trong .env.
@@ -29,10 +28,10 @@ async function upload(req, res) {
 
 // GET /api/camera/snapshots/:id – xem ảnh đã chụp (nhân viên, quản lý)
 async function getSnapshot(req, res) {
-  const file = snapshotPath(req.params.id);
-  if (!file || !fs.existsSync(file)) throw httpError(404, 'Không tìm thấy ảnh (có thể đã bị xóa sau 30 ngày)');
+  const image = await loadSnapshot(req.params.id);
+  if (!image) throw httpError(404, 'Không tìm thấy ảnh (có thể đã bị xóa sau 30 ngày)');
   res.set('Cache-Control', 'private, max-age=86400');
-  res.sendFile(file);
+  res.type('image/jpeg').send(image);
 }
 
 module.exports = { cameraAuth, upload, getSnapshot };
