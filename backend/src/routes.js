@@ -37,10 +37,10 @@ router.delete('/cards/:uid', manager, r(cards.remove)); //                      
 
 router.get('/reports/summary', manager, r(reports.summary)); //                         UC13
 
-router.get('/incidents', managerOrStaff, r(incidents.list)); //                         Ghi chú sự cố (mất thẻ...)
-router.post('/incidents', managerOrStaff, r(incidents.create));
-router.patch('/incidents/:id', managerOrStaff, r(incidents.update));
-router.delete('/incidents/:id', manager, r(incidents.remove));
+router.get('/incidents', staff, r(incidents.list)); //                                  Ghi chú sự cố (mất thẻ...)
+router.post('/incidents', staff, r(incidents.create));
+router.patch('/incidents/:id', staff, r(incidents.update));
+router.delete('/incidents/:id', staff, r(incidents.remove));
 
 router.get('/staff', manager, r(users.listStaff)); //                                   Quản lý nhân viên bãi đỗ
 router.post('/staff', manager, r(users.createStaff));
@@ -51,5 +51,6 @@ router.get('/users', admin, r(users.list)); //                                  
 router.post('/users', admin, r(users.create)); //                                        UC14
 router.patch('/users/:uid', admin, r(users.update)); //                                  UC14, UC15
 router.delete('/users/:uid', admin, r(users.remove)); //                                 UC14
+router.get('/audit-logs', admin, r(users.listAuditLogs)); //                             Nhật ký thao tác quản trị
 
 module.exports = router;

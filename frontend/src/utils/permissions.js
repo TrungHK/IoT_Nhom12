@@ -17,7 +17,6 @@ export const ROLE_PERMISSIONS = {
     'overview',         // Tổng quan & chỗ trống
     'history',          // Lịch sử xe vào/ra
     'rfid-cards',       // Quản lý thẻ RFID (Thành viên | Guest)
-    'incidents',        // Ghi chú sự cố đặc biệt
     'staff',            // Quản lý nhân viên bãi đỗ & cấp tài khoản staff
     'reports'           // Báo cáo hoạt động
   ],
@@ -31,7 +30,8 @@ export const ROLE_PERMISSIONS = {
   ],
   [ROLES.ADMIN]: [
     'accounts',         // Quản lý tài khoản
-    'permissions'       // Phân quyền người dùng
+    'permissions',      // Phân quyền người dùng
+    'audit-logs'        // Nhật ký thao tác hệ thống (Audit Log)
   ]
 };
 

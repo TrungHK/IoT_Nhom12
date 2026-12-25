@@ -14,6 +14,7 @@ import StaffPage from './pages/StaffPage';
 import ReportsPage from './pages/ReportsPage';
 import AccountsPage from './pages/AccountsPage';
 import PermissionsPage from './pages/PermissionsPage';
+import AuditLogsPage from './pages/AuditLogsPage';
 import { ManualPlateModal } from './components/PlateCamera';
 import { ROLES, getDefaultPageForRole, hasAccess } from './utils/permissions';
 
@@ -27,7 +28,8 @@ const PAGE_TITLES = {
   staff: 'Quản lý nhân viên bãi đỗ',
   reports: 'Báo cáo hoạt động bãi xe',
   accounts: 'Quản lý tài khoản',
-  permissions: 'Phân quyền người dùng'
+  permissions: 'Phân quyền người dùng',
+  'audit-logs': 'Nhật ký thao tác hệ thống'
 };
 
 function AppContent() {
@@ -73,6 +75,8 @@ function AppContent() {
         return <AccountsPage />;
       case 'permissions':
         return <PermissionsPage />;
+      case 'audit-logs':
+        return <AuditLogsPage />;
       default:
         return <OverviewPage />;
     }

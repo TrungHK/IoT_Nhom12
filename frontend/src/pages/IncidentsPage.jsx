@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ClipboardList, Plus, CheckCircle2, RotateCcw, Pencil, Trash2, X, RefreshCw } from 'lucide-react';
 import { apiClient } from '../services/apiClient';
-import { useAuth } from '../context/AuthContext';
 import Notice, { useNotice } from '../components/common/Notice';
-import { ROLES } from '../utils/permissions';
 import { formatDateTime } from '../utils/format';
 
 const INCIDENT_TYPES = [
@@ -25,8 +23,6 @@ const EMPTY_FORM = {
 };
 
 export default function IncidentsPage() {
-  const { currentUser } = useAuth();
-  const isManager = currentUser?.role === ROLES.MANAGER;
   const { notice, setNotice, clear, run } = useNotice();
 
   const [items, setItems] = useState([]);
@@ -253,11 +249,9 @@ export default function IncidentsPage() {
                         <button className="btn-icon" onClick={() => openEdit(item)} title="Sửa ghi chú">
                           <Pencil size={16} color="#60a5fa" />
                         </button>
-                        {isManager && (
-                          <button className="btn-icon" onClick={() => handleDelete(item)} title="Xóa ghi chú">
-                            <Trash2 size={16} color="#ef4444" />
-                          </button>
-                        )}
+                        <button className="btn-icon" onClick={() => handleDelete(item)} title="Xóa ghi chú">
+                          <Trash2 size={16} color="#ef4444" />
+                        </button>
                       </td>
                     </tr>
                   );

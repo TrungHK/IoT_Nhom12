@@ -127,5 +127,6 @@ export const apiClient = {
   getUsers: () => request('/api/users'),
   createUser: (user) => request('/api/users', send('POST', user)),
   updateUser: (uid, updates) => request(`/api/users/${encodeURIComponent(uid)}`, send('PATCH', updates)),
-  deleteUser: (uid) => request(`/api/users/${encodeURIComponent(uid)}`, { method: 'DELETE' })
+  deleteUser: (uid) => request(`/api/users/${encodeURIComponent(uid)}`, { method: 'DELETE' }),
+  getAuditLogs: (params) => request(`/api/audit-logs${toQuery(params)}`)
 };

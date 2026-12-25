@@ -199,4 +199,35 @@ async function removeStaff(req, res) {
   res.json({ success: true, message: 'Đã xóa tài khoản nhân viên' });
 }
 
-module.exports = { list, create, update, remove, listStaff, createStaff, updateStaff, removeStaff };
+// Quản trị viên: xem nhật ký thao tác hệ thống (parking/auditLogs)
+async function listAuditLogs(req, res) {
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  const action = cleanText(req.query.action, 50);
+  const q = cleanText(req.query.q, 100).toLowerCase();
+  const from = req.query.from !== undefined ? Number(req.query.from) : null;
+  const to = req.query.to !== undefined ? Number(req.query.to) : null;
+  if ((from !== null && !Number.isFinite(from)) || (to !== null && !Number.isFinite(to)) || (from !== null && to !== null && from > to)) {
+    throw httpError(400, 'Khoảng thời gian from/to không hợp lệ');
+  }
+
+  const raw = (await getDb().ref('parking/auditLogs').once('value')).val() || {};
+  const filtered = Object.entries(raw)
+    .map(([id, item]) => ({ id, ...item }))
+    .filter((item) => (!action || item.action === action))
+    .filter((item) => (from === null || (item.timestamp || 0) >= from))
+    .filter((item) => (to === null || (item.timestamp || 0) <= to))
+    .filter((item) => !q || [item.actorEmail, item.actorUid, item.action, item.target, JSON.stringify(item.details || {})]
+      .some((v) => String(v || '').toLowerCase().includes(q)))
+    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+  const start = (page - 1) * limit;
+  const data = filtered.slice(start, start + limit);
+  res.json({
+    success: true,
+    data,
+    pagination: { page, limit, total: filtered.length, hasMore: start + limit < filtered.length }
+  });
+}
+
+module.exports = { list, create, update, remove, listStaff, createStaff, updateStaff, removeStaff, listAuditLogs };
