@@ -228,7 +228,7 @@ export default function GateOperationsPage() {
               return (
                 <div key={key} className="device-row">
                   <div>
-                    <div style={{ fontWeight: 600 }}>Thanh chắn {GATE_LABELS[key].toLowerCase()} (GPIO {key === 'entry' ? 13 : 12})</div>
+                    <div style={{ fontWeight: 600 }}>Thanh chắn {GATE_LABELS[key].toLowerCase()}</div>
                     <div className="text-small">
                       Trạng thái: <strong>{BARRIER_LABELS[state] || 'Chưa có dữ liệu từ ESP32'}</strong>
                     </div>
