@@ -14,5 +14,6 @@ app.listen(PORT, () => {
 });
 
 // 3. Ảnh biển số chỉ giữ SNAPSHOT_KEEP_DAYS ngày: dọn khi khởi động và mỗi 6 giờ
-cleanupSnapshots();
-setInterval(cleanupSnapshots, 6 * 60 * 60 * 1000).unref();
+const cleanup = () => cleanupSnapshots().catch((error) => console.error('[Camera] Không dọn được ảnh cũ:', error.message));
+cleanup();
+setInterval(cleanup, 6 * 60 * 60 * 1000).unref();

@@ -2,6 +2,7 @@
 //   npm run esp32 -- status 1,0,0,1   gửi trạng thái 4 ô (1 = có xe)
 //   npm run esp32 -- in E34B192A      quẹt thẻ ở cổng vào, in kết quả backend trả về
 //   npm run esp32 -- out E34B192A     quẹt thẻ ở cổng ra
+//   npm run esp32 -- button entry     nhân viên bấm nút mở cổng tại chỗ
 //   npm run esp32 -- telemetry        gửi tình trạng thiết bị
 require('dotenv').config();
 const mqtt = require('mqtt');
@@ -22,7 +23,7 @@ client.on('connect', () => {
     send(TOPICS.status, {
       available: occupied.filter((o) => !o).length,
       total: occupied.length,
-      slots: occupied.map((isOccupied, i) => ({ id: i + 1, isOccupied, distance: isOccupied ? 8 : 120 }))
+      slots: occupied.map((isOccupied, i) => ({ id: i + 1, isOccupied }))
     });
     finish(`Đã gửi trạng thái: ${occupied.filter((o) => !o).length}/${occupied.length} chỗ trống`);
   } else if (command === 'telemetry') {
@@ -31,6 +32,9 @@ client.on('connect', () => {
       lcdStatus: 'OK', entryBarrier: 'CLOSED', exitBarrier: 'CLOSED'
     });
     finish('Đã gửi telemetry');
+  } else if (command === 'button' && ['entry', 'exit'].includes(arg)) {
+    send(TOPICS.barrierEvent, { gate: arg, action: 'OPEN', source: 'button' });
+    finish(`Đã báo bấm nút mở cổng ${arg}`);
   } else if ((command === 'in' || command === 'out') && arg) {
     const gate = command === 'in' ? 'entry' : 'exit';
     client.on('message', (topic, message) => {
@@ -44,7 +48,7 @@ client.on('connect', () => {
     // Cổng có camera: backend chờ ảnh (CAMERA_TIMEOUT_MS 6 s) + OCR (OCR_TIMEOUT_MS 8 s) rồi mới trả lời
     setTimeout(() => finish('Không nhận được phản hồi từ backend sau 15 giây (backend đã chạy chưa?)'), 15000);
   } else {
-    finish('Cách dùng: npm run esp32 -- status 1,0,0,1 | in <UID> | out <UID> | telemetry');
+    finish('Cách dùng: npm run esp32 -- status 1,0,0,1 | in <UID> | out <UID> | button <entry|exit> | telemetry');
   }
 });
 client.on('error', (error) => finish(`Lỗi MQTT: ${error.message}`));

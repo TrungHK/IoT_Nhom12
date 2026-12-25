@@ -13,7 +13,7 @@ ESP32 ──MQTT──► bridgeService ──► Firebase RTDB ◄── REST A
 cd backend
 npm install        # hoặc: pnpm install – node_modules không có trên git, mỗi máy tự cài
 npm start          # hoặc: npm run dev (tự khởi động lại khi sửa code)
-npm test           # 29 kiểm thử, không cần Firebase/MQTT/OCR
+npm test           # 37 kiểm thử, không cần Firebase/MQTT/OCR
 ```
 
 - **Không có `serviceAccountKey.json`** → backend dùng CSDL tạm trong RAM có sẵn dữ liệu mẫu (3 thẻ, 3 tài khoản demo).
@@ -54,7 +54,7 @@ Mọi phản hồi có dạng `{ "success": true, "data": ... }` hoặc `{ "succ
 |---|---|---|---|
 | `GET /health` | (không cần) | | `{ status, database, mqttConnected }` |
 | `GET /api/auth/me` | tất cả | 01 | Thông tin tài khoản đang đăng nhập |
-| `GET /api/parking/status` | manager, staff | 02–04 | `{ availableSlots, totalSlots, slots: [{ id, isOccupied, distance }], updatedAt }` |
+| `GET /api/parking/status` | manager, staff | 02–04 | `{ availableSlots, totalSlots, slots: [{ id, isOccupied }], updatedAt }` |
 | `GET /api/parking/logs` | manager, staff | 05 | Query: `page`, `limit` (≤100), `gate` (entry/exit), `q` (UID/biển số/chủ xe), `from`, `to` (ms), `plateCheck` (VD `MISMATCH`) |
 | `POST /api/parking/verify` | staff | 10, 11 | Body `{ gate, uid, skipPlateCheck? }`. Xác thực thẻ như khi quẹt ở cổng; hợp lệ thì ghi lịch sử và mở cổng. `skipPlateCheck: true` = nhân viên đã đối chiếu xe sau cảnh báo lệch biển số |
 | `POST /api/parking/barrier` | staff | 11 | Body `{ gate, action: "OPEN"\|"CLOSE", licensePlate?, note? }`. Mở thủ công được ghi lịch sử |
@@ -93,14 +93,14 @@ Khi xe ra: lịch sử có `durationMs` (thời gian gửi xe); **thẻ khách t
 
 ## Camera biển số (ESP32-CAM + OCR)
 
-Mỗi cổng một ESP32-CAM ([`camera-firmware/`](../camera-firmware/README.md)), đọc biển số bằng dịch vụ OCR
+Mỗi cổng một ESP32-S3 CAM (`firmware/`, cấu hình `cam-entry` / `cam-exit`; board AI-Thinker cũ: [`camera-firmware/`](../camera-firmware/README.md)), đọc biển số bằng dịch vụ OCR
 ([`ocr-service/`](../ocr-service/README.md), EasyOCR chạy trên máy chạy backend).
 
 ```
 Quẹt thẻ hợp lệ ─► backend ──MQTT cmd/capture { gate, requestId }──► ESP32-CAM cổng đó
                      ▲                                                   │ chụp JPEG
                      └──── HTTP POST /api/camera/:gate/snapshot ◄─────────┘
-                     │ lưu ảnh (data/snapshots) ─► ocr-service ─► src/plate.js ghép thành biển số VN
+                     │ lưu ảnh lên Firebase (base64) ─► ocr-service ─► src/plate.js ghép thành biển số VN
                      ▼
    cổng vào: lưu biển vào thẻ (entryPlate), so với biển đăng ký (chỉ ghi chú)
    cổng ra:  so với entryPlate ─► khớp: mở cổng · khác hẳn: PLATE_MISMATCH, không mở, giữ xe, web báo nhân viên
@@ -111,15 +111,17 @@ Quẹt thẻ hợp lệ ─► backend ──MQTT cmd/capture { gate, requestId 
 - `src/plate.js` sửa lỗi OCR hay gặp theo vị trí trên biển VN (2 số tỉnh, chữ sê-ri, các số), ghép biển 2 dòng,
   bỏ chữ khác trong ảnh. Thử trên 37 ảnh biển số tự tạo (800x600, có nghiêng, mờ, nhiễu): đọc đúng 37/37.
   Ảnh thật sẽ kém hơn: đặt camera thẳng, gần biển số, đủ sáng.
+- Ảnh lưu trên Firebase ở `parking/snapshots/{id}` dạng base64 (khoảng 20–120 KB mỗi ảnh), tự xóa sau `SNAPSHOT_KEEP_DAYS` ngày.
+  Rules chặn đọc trực tiếp, web xem ảnh qua `GET /api/camera/snapshots/:id`. Không có Firebase thì ảnh nằm trong RAM.
+- Ảnh bị lật ngang (chữ ngược như soi gương): sửa ở camera bằng `CAM_HMIRROR` trong `firmware/include/cam_config.h`.
+  Nếu ảnh gốc không ra biển số, backend tự lật lại đọc thêm một lần, nhưng ảnh lưu trên web vẫn ngược.
 - Lệch **1 ký tự** coi là gần khớp (`SIMILAR`, thường do OCR đọc sai) nên vẫn cho ra; lệch từ 2 ký tự mới chặn.
 - Ảnh mờ, camera không gửi ảnh, OCR tắt hoặc quá chậm → **vẫn cho xe ra**, ghi chú vào lịch sử để kiểm tra sau
   (không để hỏng camera làm kẹt cổng).
 - Xe bị chặn vì lệch biển thì thẻ được đánh dấu **giữ xe** (`plateHold`): quẹt lại chỉ ra được khi camera đọc ra biển
   khớp lúc vào. Che biển, ảnh mờ, camera/OCR lỗi lúc đó đều bị từ chối (`PLATE_HOLD`) – không lách được bằng cách quẹt lại.
 - Xe bị giữ: trang *Vận hành cổng* hiện ảnh lúc vào/lúc ra cho tới khi xử lý xong; nhân viên đối chiếu rồi bấm cho ra (`skipPlateCheck`).
-- ⚠️ Chặn xe chỉ có tác dụng khi firmware ESP32 **chỉ mở thanh chắn khi nhận `cmd/barrier`**. `firmware/src/main.cpp` hiện
-  vẫn tự gọi `openEntryBarrier()` / `openExitBarrier()` ngay sau khi gửi `rfid/event` (cổng ra mở với mọi thẻ) – cần bỏ 2 lệnh
-  đó để backend quyết định mở cổng (xem *Lưu ý cho firmware* bên dưới).
+- Trong lúc chờ camera, quẹt lại cùng thẻ bị bỏ qua (trên web báo 409) để không ghi hai lượt.
 
 `plateCheck` trong lịch sử:
 
@@ -147,29 +149,30 @@ Broker công cộng (`broker.emqx.io`) ai cũng gửi được tin: nên đổi 
 
 | Topic | Chiều | Payload |
 |---|---|---|
-| `smartparking/status` | ESP32 → backend | `{ "available": 2, "total": 4, "slots": [{ "id": 1, "isOccupied": true, "distance": 8.4 }] }` (mỗi 2 s; dùng luôn làm tín hiệu online) |
+| `smartparking/status` | ESP32 → backend | `{ "available": 2, "total": 4, "slots": [{ "id": 1, "isOccupied": true }] }` (mỗi 2 s; dùng luôn làm tín hiệu online) |
 | `smartparking/rfid/event` | ESP32 → backend | `{ "gate": "entry", "uid": "E34B192A" }` |
-| `smartparking/telemetry` | ESP32 → backend | `{ "ipAddress", "wifiRssi", "uptime", "rfidEntryStatus", "rfidExitStatus", "lcdStatus", "entryBarrier", "exitBarrier" }` (tùy chọn, gửi trường nào lưu trường đó) |
+| `smartparking/barrier/event` | ESP32 → backend | `{ "gate": "entry", "action": "OPEN", "source": "button" }` – nhân viên bấm nút ở cổng; backend ghi lịch sử, chụp ảnh nếu có camera |
+| `smartparking/telemetry` | ESP32 → backend | `{ "ipAddress", "wifiRssi", "uptime", "rfidEntryStatus", "rfidExitStatus", "lcdStatus", "entryBarrier", "exitBarrier" }` mỗi 15 s (gửi trường nào lưu trường đó) |
 | `smartparking/rfid/result` | backend → ESP32 | `{ "gate", "uid", "allowed": true, "reason": "OK_ENTRY", "message": "Mời xe vào", "plate"? }` (`plate` = biển camera đọc được, VD `"29A-123.45"`) |
 | `smartparking/cmd/barrier` | backend → ESP32 | `{ "gate": "entry", "action": "OPEN", "by": "..." }` – khi thẻ hợp lệ hoặc nhân viên mở thủ công |
 | `smartparking/sync/cards` | backend → ESP32 | `{ "count": 2, "uids": ["E34B192A", ...], "updatedAt" }` – retained, gửi lại khi danh sách thẻ đổi |
 | `smartparking/cmd/capture` | backend → ESP32-CAM | `{ "gate": "exit", "requestId": "a1b2c3d4" }` – camera cổng đó chụp và gửi ảnh |
-| `smartparking/camera/status` | ESP32-CAM → backend | `{ "gate", "ipAddress", "wifiRssi", "uptime" }` mỗi 15 s (tín hiệu online của camera) |
+| `smartparking/camera/status` | ESP32-CAM → backend | `{ "gate", "ipAddress", "wifiRssi", "uptime", "cameraReady"? }` mỗi 10–15 s (tín hiệu online của camera; `cameraReady: false` = cảm biến ảnh lỗi, coi như offline) |
 
 **Lưu ý cho firmware:**
 
-1. Khi quẹt thẻ, ESP32 chỉ gửi `rfid/event`, **không tự mở cổng**. Backend kiểm tra thẻ rồi gửi `cmd/barrier` `OPEN`
-   (firmware hiện tại đã xử lý lệnh này) và `rfid/result` để hiển thị LCD. **Cần sửa:** `firmware/src/main.cpp` hiện vẫn tự
-   gọi `openEntryBarrier()` (khi còn chỗ) và `openExitBarrier()` (mọi thẻ) ngay sau khi gửi `rfid/event` – bỏ 2 lệnh này thì
-   thẻ không hợp lệ và xe lệch biển số mới thật sự bị chặn; cổng vẫn mở nhờ `cmd/barrier` từ backend.
-2. LCD 16x2 không hiện được tiếng Việt có dấu: dùng `reason` để chọn câu hiển thị.
-3. Tùy chọn: lưu `sync/cards` vào bộ nhớ để tự quyết khi mất kết nối backend.
+1. Khi quẹt thẻ, ESP32 chỉ gửi `rfid/event`, **không tự mở cổng**. Backend kiểm tra thẻ rồi gửi `cmd/barrier` `OPEN`.
+   Nút bấm ở cổng thì mở ngay tại chỗ.
+2. Mất Wi-Fi/MQTT: ESP32 tự quyết theo danh sách `sync/cards` nhận lần cuối (lưu trong RAM, khởi động lại lúc mất mạng thì trống).
+   Lượt qua cổng lúc đó không có trong lịch sử, nên xe vào lúc mất mạng khi ra sẽ báo `NOT_INSIDE`: nhân viên mở thủ công.
+3. LCD 16x2 không hiện được tiếng Việt có dấu: dùng `reason` để chọn câu hiển thị (firmware chưa hiển thị).
 4. Backend bỏ qua lần quẹt lặp cùng thẻ, cùng cổng trong 3 giây.
 
 Thử không cần phần cứng (backend đang chạy, cùng broker):
 
 ```bash
 npm run esp32 -- status 1,0,0,1     # 4 ô, ô 1 và 4 có xe
+npm run esp32 -- button entry       # bấm nút mở cổng tại chỗ
 npm run esp32 -- in E34B192A        # quẹt thẻ cổng vào, in kết quả và lệnh mở cổng
 npm run esp32 -- out E34B192A
 npm run esp32 -- telemetry
@@ -188,6 +191,7 @@ parking/
   logs/{pushId}     { gate, uid, action: IN|OUT, result: SUCCESS|DENIED, reason, message, cardType,
                       ownerName, licensePlate, durationMs, source: rfid|web|manual, by, timestamp,
                       plate, plateConfidence, plateText, snapshot, plateCheck, expectedPlate, entrySnapshot }  ← có camera
+  snapshots/{id}    { gate, takenAt, contentType, size, imageBase64 }        ← ảnh biển số
   cameras/{gate}    { lastSeen, ipAddress, wifiRssi, uptime, lastSnapshot, lastSnapshotAt }  ← ESP32-CAM
   users/{uid}       { email, fullName, role: admin|manager|staff, status: active|locked, ... }
   auditLogs/{id}    { actorUid, actorEmail, action, target, details, timestamp }
@@ -212,5 +216,4 @@ src/
 test/                       npm test
 scripts/fake-esp32.js       giả lập ESP32
 scripts/fake-camera.js      giả lập 2 ESP32-CAM (gửi ảnh mẫu)
-data/snapshots/             ảnh biển số đã chụp (không commit, tự xóa sau SNAPSHOT_KEEP_DAYS ngày)
 ```

@@ -6,6 +6,7 @@ const PREFIX = process.env.MQTT_TOPIC_PREFIX || 'smartparking';
 const TOPICS = {
   status: `${PREFIX}/status`, //         ESP32 → backend: số chỗ trống + trạng thái từng ô
   rfidEvent: `${PREFIX}/rfid/event`, //  ESP32 → backend: quẹt thẻ { gate, uid }
+  barrierEvent: `${PREFIX}/barrier/event`, // ESP32 → backend: nhân viên bấm nút mở cổng tại chỗ { gate }
   telemetry: `${PREFIX}/telemetry`, //   ESP32 → backend: tình trạng thiết bị
   rfidResult: `${PREFIX}/rfid/result`, // backend → ESP32: kết quả xác thực thẻ
   barrierCmd: `${PREFIX}/cmd/barrier`, // backend → ESP32: { gate, action: OPEN | CLOSE }
@@ -27,7 +28,7 @@ function initMQTT({ onConnect, onMessage } = {}) {
 
   client.on('connect', () => {
     console.log(`[MQTT] Đã kết nối ${url}`);
-    client.subscribe([TOPICS.status, TOPICS.rfidEvent, TOPICS.telemetry, TOPICS.cameraStatus]);
+    client.subscribe([TOPICS.status, TOPICS.rfidEvent, TOPICS.barrierEvent, TOPICS.telemetry, TOPICS.cameraStatus]);
     if (onConnect) onConnect();
   });
   client.on('message', (topic, buffer) => {

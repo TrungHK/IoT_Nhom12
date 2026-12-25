@@ -29,6 +29,7 @@ Trang *Trạng thái thiết bị* trên web hiện "OCR đang chạy" khi backe
 | | |
 |---|---|
 | `POST /ocr` | Thân request là ảnh JPEG/PNG. Trả `{ "detections": [{ "text": "29A-123.45", "confidence": 0.97, "box": [x1, y1, x2, y2] }], "ms": 2100 }` |
+| `POST /ocr?mirror=1` | Như trên nhưng lật ngang ảnh trước khi đọc. Backend tự gọi khi ảnh gốc không ra biển số (camera bị ngược) |
 | `GET /health` | `{ "status": "OK" }` |
 
 Biến môi trường: `OCR_HOST` (mặc định `127.0.0.1`), `OCR_PORT` (`8000`), `OCR_MAX_SIDE` (`640`), `OCR_GPU=1` nếu máy có GPU NVIDIA.
