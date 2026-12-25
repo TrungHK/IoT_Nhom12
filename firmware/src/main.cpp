@@ -6,6 +6,7 @@
 #include <SPI.h>
 #include <MFRC522.h>
 #include <Wire.h>
+#include <vector>
 
 #include "lcd1602.h"
 #include "pinout.h"
@@ -125,9 +126,11 @@ static_assert(sizeof(slots) / sizeof(slots[0]) == TOTAL_SLOTS, "Check IR pin cou
 int availableSlots = TOTAL_SLOTS;
 unsigned long lastSensorCheck = 0;
 unsigned long lastMqttReport = 0;
+unsigned long lastTelemetry = 0;
 bool statusPending = true;
+bool telemetryPending = true;
 uint32_t eventSeq = 0;
-int pendingRemoteGate = 0; // 0: none, 1: entry, 2: exit
+std::vector<String> allowedCards; // Thẻ được phép (sync/cards), dùng khi mất MQTT
 
 struct OverrideButton {
     uint8_t pin;
@@ -147,43 +150,31 @@ String makeEventId(const char* gate) {
     return String(gate) + "-" + String(millis()) + "-" + String(eventSeq);
 }
 
-void triggerCameraCapture(const char* gate, const String& eventId, const char* source,
-                          const String& uid, bool barrierOpened, bool online) {
+// Có MQTT thì backend ra lệnh chụp. Hàm này chỉ dùng khi mất MQTT mà Wi-Fi còn: gọi thẳng camera trong LAN.
+void captureOverLan(const char* gate, const char* source, const String& uid) {
 #if SENSOR_TEST
-    (void)gate; (void)eventId; (void)source; (void)uid; (void)barrierOpened; (void)online;
-    return;
+    (void)gate; (void)source; (void)uid;
 #else
+    const char* camUrl = (strcmp(gate, "entry") == 0) ? CAM_ENTRY_URL : CAM_EXIT_URL;
+    if (camUrl[0] == '\0' || WiFi.status() != WL_CONNECTED) return;
+
     JsonDocument doc;
     doc["gate"] = gate;
-    doc["eventId"] = eventId;
+    doc["requestId"] = makeEventId(gate);
     doc["source"] = source;
-    doc["barrierOpened"] = barrierOpened;
-    doc["timestamp"] = millis();
     if (uid.length() > 0) doc["uid"] = uid;
     String payload;
     serializeJson(doc, payload);
 
-    bool sentMqtt = false;
-    if (online) {
-        sentMqtt = mqttClient.publish(TOPIC_CAM_CAPTURE, payload.c_str());
-        Serial.printf("[CAM] MQTT capture %s eventId=%s %s\n",
-                      gate, eventId.c_str(), sentMqtt ? "sent" : "failed");
-    }
-
-    // Fallback gọi thẳng camera trong mạng LAN khi mất MQTT hoặc publish lỗi.
-    const char* camUrl = (strcmp(gate, "entry") == 0) ? CAM_ENTRY_URL : CAM_EXIT_URL;
-    if (!sentMqtt && camUrl[0] != '\0' && WiFi.status() == WL_CONNECTED) {
-        HTTPClient http;
-        http.setConnectTimeout(CAM_HTTP_TIMEOUT_MS);
-        http.setTimeout(CAM_HTTP_TIMEOUT_MS);
-        if (http.begin(camUrl)) {
-            http.addHeader("Content-Type", "application/json");
-            if (CAM_API_KEY[0] != '\0') http.addHeader("X-Camera-Key", CAM_API_KEY);
-            const int code = http.POST(payload);
-            Serial.printf("[CAM] HTTP LAN capture %s (%s) -> %d\n", gate, camUrl, code);
-            http.end();
-        }
-    }
+    HTTPClient http;
+    http.setConnectTimeout(CAM_HTTP_TIMEOUT_MS);
+    http.setTimeout(CAM_HTTP_TIMEOUT_MS);
+    if (!http.begin(camUrl)) return;
+    http.addHeader("Content-Type", "application/json");
+    if (CAM_API_KEY[0] != '\0') http.addHeader("X-Camera-Key", CAM_API_KEY);
+    const int code = http.POST(payload);
+    Serial.printf("[CAM] HTTP LAN capture %s (%s) -> %d\n", gate, camUrl, code);
+    http.end();
 #endif
 }
 
@@ -286,6 +277,7 @@ void requestBarrierOpen(BarrierState& barrier) {
     barrier.servo->write(BARRIER_OPEN_ANGLE);
     barrier.open = true;
     barrier.closeAt = millis() + BARRIER_HOLD_TIME;
+    telemetryPending = true;
     Serial.printf("[BARRIER] OPEN %s (GPIO%u)\n", barrier.gate, barrier.pin);
 }
 
@@ -304,8 +296,35 @@ void serviceBarriers() {
         if (!barrier->open || static_cast<long>(now - barrier->closeAt) < 0) continue;
         barrier->servo->write(BARRIER_CLOSE_ANGLE);
         barrier->open = false;
+        telemetryPending = true;
         Serial.printf("[BARRIER] CLOSE %s (GPIO%u)\n", barrier->gate, barrier->pin);
     }
+}
+
+// Tình trạng thiết bị cho trang "Trạng thái thiết bị" trên web
+void publishTelemetry() {
+    JsonDocument doc;
+    doc["ipAddress"] = WiFi.localIP().toString();
+    doc["wifiRssi"] = WiFi.RSSI();
+    doc["uptime"] = millis() / 1000;
+    doc["rfidEntryStatus"] = rfidEntry.connected ? "OK" : "ERROR";
+    doc["rfidExitStatus"] = rfidExit.connected ? "OK" : "ERROR";
+    doc["lcdStatus"] = lcd.connected() ? "OK" : "ERROR";
+    doc["entryBarrier"] = entryBarrier.open ? "OPEN" : "CLOSED";
+    doc["exitBarrier"] = exitBarrier.open ? "OPEN" : "CLOSED";
+    String output;
+    serializeJson(doc, output);
+    if (mqttClient.publish(TOPIC_TELEMETRY, output.c_str())) {
+        lastTelemetry = millis();
+        telemetryPending = false;
+    }
+}
+
+bool isCardAllowed(const String& uid) {
+    for (const String& card : allowedCards) {
+        if (card == uid) return true;
+    }
+    return false;
 }
 
 // ==========================================
@@ -318,17 +337,22 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     }
     Serial.printf("[MQTT RX] Topic: %s | Payload: %s\n", topic, message.c_str());
 
-    // Xử lý lệnh mở cổng từ xa (defer sang loop() để tránh publish/delay trong callback).
+    JsonDocument doc;
+    if (deserializeJson(doc, message) != DeserializationError::Ok) return;
+
+    // Backend đã kiểm tra thẻ (và biển số), hoặc nhân viên mở trên web. requestBarrierOpen không chặn
+    // nên gọi thẳng được trong callback.
     if (String(topic) == TOPIC_BARRIER_CMD) {
-        JsonDocument doc;
-        deserializeJson(doc, message);
-        String gate = doc["gate"] | "";
-        String action = doc["action"] | "";
-        
-        if (action == "OPEN") {
-            if (gate == "entry") pendingRemoteGate = 1;
-            else if (gate == "exit") pendingRemoteGate = 2;
-        }
+        const String gate = doc["gate"] | "";
+        const String action = doc["action"] | "";
+        if (gate != "entry" && gate != "exit") return;
+        BarrierState& barrier = gate == "entry" ? entryBarrier : exitBarrier;
+        if (action == "OPEN") requestBarrierOpen(barrier);
+        else if (action == "CLOSE" && barrier.open) barrier.closeAt = millis();
+    } else if (String(topic) == TOPIC_CARDS_SYNC) {
+        allowedCards.clear();
+        for (JsonVariant uid : doc["uids"].as<JsonArray>()) allowedCards.push_back(uid.as<String>());
+        Serial.printf("[CARDS] Synced %u allowed cards\n", unsigned(allowedCards.size()));
     }
 }
 
@@ -340,6 +364,7 @@ void reconnectMQTT() {
         mqttClient.subscribe(TOPIC_BARRIER_CMD);
         mqttClient.subscribe(TOPIC_CARDS_SYNC);
         statusPending = true;
+        telemetryPending = true;
         Serial.println("[MQTT] Connected");
     } else {
         Serial.printf("[MQTT] Connection failed, rc=%d\n", mqttClient.state());
@@ -560,9 +585,21 @@ void setup() {
     if (SENSOR_TEST) return;
 
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    mqttClient.setBufferSize(512);
+    mqttClient.setBufferSize(MQTT_BUFFER_SIZE);
     mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
     mqttClient.setCallback(mqttCallback);
+}
+
+bool publishRfidEvent(const char* gate, const String& uid) {
+    JsonDocument doc;
+    doc["gate"] = gate;
+    doc["uid"] = uid;
+    doc["timestamp"] = millis();
+    String payload;
+    serializeJson(doc, payload);
+    const bool sent = mqttClient.publish(TOPIC_RFID_EVENT, payload.c_str());
+    Serial.printf("[MQTT] %s RFID event %s\n", gate, sent ? "sent" : "publish failed");
+    return sent;
 }
 
 void scanReader(GateReader& reader, GateReader& other, bool online) {
@@ -600,6 +637,7 @@ void scanReader(GateReader& reader, GateReader& other, bool online) {
 
     const unsigned long now = millis();
     if (uid == reader.lastUid && reader.lastReadMs != 0 && now - reader.lastReadMs < 1500) {
+        reader.lastReadMs = now; // Thẻ vẫn đặt trên đầu đọc: chỉ tính một lần quẹt.
         return;
     }
     reader.lastUid = uid;
@@ -609,33 +647,19 @@ void scanReader(GateReader& reader, GateReader& other, bool online) {
     Serial.printf("[%s RFID] SS=GPIO%u Card UID: %s\n",
                   reader.isEntry() ? "ENTRY" : "EXIT", reader.ss(), uid.c_str());
 
-    const String eventId = makeEventId(reader.gate());
-    const bool willOpen = !reader.isEntry() || availableSlots > 0;
+    // Có MQTT: chỉ báo cho backend. Backend kiểm tra thẻ, so biển số rồi mới gửi cmd/barrier để mở.
+    if (online && publishRfidEvent(reader.gate(), uid)) return;
 
-    // Đọc thẻ và điều khiển barrier tại chỗ kể cả khi Wi-Fi hoặc MQTT mất kết nối.
-    if (!online) {
-        if (!SENSOR_TEST) {
-            Serial.println("[MQTT] Offline, UID not sent via MQTT");
-            triggerCameraCapture(reader.gate(), eventId, "rfid", uid, false, false);
+    // Mất MQTT: tự quyết theo danh sách thẻ đồng bộ lần cuối. Thẻ khác phải nhờ nhân viên bấm nút.
+    if (!SENSOR_TEST) {
+        Serial.println("[MQTT] Offline, deciding from synced card list");
+        captureOverLan(reader.gate(), "rfid", uid);
+        if (!isCardAllowed(uid)) {
+            Serial.printf("[BARRIER] %s kept closed: card %s not in synced list (%u cards)\n",
+                          reader.gate(), uid.c_str(), unsigned(allowedCards.size()));
+            return;
         }
-        if (!reader.isEntry()) openExitBarrier();
-        else if (availableSlots > 0) openEntryBarrier();
-        else Serial.printf("[BARRIER] Entry kept closed: parking FULL (%d/%d)\n", availableSlots, TOTAL_SLOTS);
-        return;
     }
-    JsonDocument doc;
-    doc["gate"] = reader.gate();
-    doc["uid"] = uid;
-    doc["source"] = "rfid";
-    doc["eventId"] = eventId;
-    doc["timestamp"] = millis();
-    String payload;
-    serializeJson(doc, payload);
-    const bool sent = mqttClient.publish(TOPIC_RFID_EVENT, payload.c_str());
-    Serial.printf("[MQTT] %s RFID event %s\n", reader.gate(), sent ? "sent" : "publish failed");
-
-    triggerCameraCapture(reader.gate(), eventId, "rfid", uid, willOpen, online);
-
     if (!reader.isEntry()) openExitBarrier();
     else if (availableSlots > 0) openEntryBarrier();
     else Serial.printf("[BARRIER] Entry kept closed: parking FULL (%d/%d)\n", availableSlots, TOTAL_SLOTS);
@@ -658,10 +682,11 @@ void scanButtons(bool online) {
             Serial.printf("[BUTTON] %s GPIO%u pressed (eventId=%s)\n",
                           btn.isEntry ? "ENTRY" : "EXIT", btn.pin, eventId.c_str());
             // Dự phòng khẩn cấp: luôn mở barrier ngay cả khi mất mạng/MQTT/hỏng đầu đọc/hết chỗ.
-            publishBarrierEvent(gate, eventId, "button", online);
-            if (!SENSOR_TEST) triggerCameraCapture(gate, eventId, "button", "", true, online);
             if (btn.isEntry) openEntryBarrier();
             else openExitBarrier();
+            // Có MQTT: backend ghi lịch sử và ra lệnh chụp ảnh.
+            if (online) publishBarrierEvent(gate, eventId, "button", online);
+            else captureOverLan(gate, "button", "");
         }
     }
 }
@@ -698,20 +723,11 @@ void loop() {
     // Ưu tiên nút bấm dự phòng để mở barrier tức thì kể cả khi RFID hoặc mạng lỗi.
     scanButtons(online);
 
-    if (!SENSOR_TEST && pendingRemoteGate != 0) {
-        const bool isEntry = pendingRemoteGate == 1;
-        pendingRemoteGate = 0;
-        const char* gate = isEntry ? "entry" : "exit";
-        const String eventId = makeEventId(gate);
-        triggerCameraCapture(gate, eventId, "remote", "", true, online);
-        if (isEntry) openEntryBarrier();
-        else openExitBarrier();
-    }
-
     scanReader(rfidEntry, rfidExit, online);
     scanReader(rfidExit, rfidEntry, online);
     if (online) {
         if (statusPending || millis() - lastMqttReport >= MQTT_REPORT_MS) publishStatus();
+        if (telemetryPending || millis() - lastTelemetry >= TELEMETRY_MS) publishTelemetry();
     } else {
         if (wifiConnected) reconnectMQTT();
         delay(5);

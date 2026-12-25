@@ -14,8 +14,9 @@
 
 // Địa chỉ server Node.js trong CÙNG mạng LAN với ESP32-S3 chính và 2 camera.
 // Đổi IP này thành IP máy chạy backend (xem bằng ipconfig / hostname -I).
-#ifndef BACKEND_UPLOAD_URL
-#define BACKEND_UPLOAD_URL "http://172.20.10.2:5000/api/cameras/upload"
+// Ảnh gửi tới <BACKEND_URL>/api/camera/<cổng>/snapshot?requestId=... (xem backend/API.md).
+#ifndef BACKEND_URL
+#define BACKEND_URL "http://172.20.10.2:5000"
 #endif
 
 // Tùy chọn IP tĩnh trong mạng LAN để ESP32-S3 chính gọi trực tiếp khi mất MQTT.
@@ -41,6 +42,11 @@
 // Chất lượng & độ phân giải ảnh OV2640 (SVGA 800x600 hoặc VGA 640x480)
 #define CAM_FRAME_SIZE         FRAMESIZE_VGA
 #define CAM_JPEG_QUALITY       12   // 10-63 (số nhỏ = nét hơn, nặng hơn)
+
+// Chiều ảnh. Module đang dùng cho ảnh bị lật ngang (chữ ngược như soi gương) nên bật HMIRROR.
+// Mở http://<IP camera>/snapshot để kiểm tra: chữ vẫn ngược thì đổi CAM_HMIRROR, ảnh lộn đầu thì đổi CAM_VFLIP.
+#define CAM_HMIRROR            1
+#define CAM_VFLIP              0
 
 // ==========================================
 // CHỌN SƠ ĐỒ CHÂN MODULE CAMERA ESP32-S3

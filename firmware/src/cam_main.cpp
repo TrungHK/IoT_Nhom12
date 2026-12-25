@@ -38,7 +38,7 @@ unsigned long lastHeartbeat = 0;
 unsigned long lastMqttAttempt = 0;
 String lastEventId;
 bool lastUploadOk = false;
-String lastImageUrl;
+String lastSnapshotId;
 uint32_t localSeq = 0;
 unsigned long lastWifiRetry = 0;
 wl_status_t lastWifiStatus = WL_IDLE_STATUS;
@@ -243,7 +243,7 @@ bool saveToBackup(const uint8_t* data, size_t len, const String& eventId,
 }
 
 void publishCamStatus(const char* status, const String& eventId = "",
-                      size_t bytes = 0, const String& imageUrl = "") {
+                      size_t bytes = 0, const String& snapshotId = "") {
     if (!mqttClient.connected()) return;
     JsonDocument doc;
     doc["gate"] = CAM_GATE;
@@ -254,12 +254,12 @@ void publishCamStatus(const char* status, const String& eventId = "",
     doc["backupQueued"] = backupCount;
     doc["backupReady"] = littleFsReady;
     doc["backupFreeBytes"] = backupFreeBytes();
-    doc["ip"] = WiFi.localIP().toString();
-    doc["rssi"] = WiFi.RSSI();
+    doc["ipAddress"] = WiFi.localIP().toString();
+    doc["wifiRssi"] = WiFi.RSSI();
     doc["uptime"] = millis() / 1000;
     if (eventId.length() > 0) doc["eventId"] = eventId;
     if (bytes > 0) doc["bytes"] = bytes;
-    if (imageUrl.length() > 0) doc["imageUrl"] = imageUrl;
+    if (snapshotId.length() > 0) doc["snapshotId"] = snapshotId;
 
     String payload;
     serializeJson(doc, payload);
@@ -364,6 +364,9 @@ bool initCamera() {
         Serial.printf("[CAM:%s] esp_camera_init failed: 0x%x\n", CAM_GATE, err);
         return false;
     }
+    sensor_t* sensor = esp_camera_sensor_get();
+    sensor->set_hmirror(sensor, CAM_HMIRROR);
+    sensor->set_vflip(sensor, CAM_VFLIP);
     Serial.printf("[CAM:%s] OV2640 ready (PSRAM=%s, frame=%d, queueMax=%d)\n",
                   CAM_GATE, psramFound() ? "yes" : "no", cfg.frame_size, CAM_QUEUE_MAX);
     return true;
@@ -401,25 +404,21 @@ bool captureToQueue(const String& rawEventId, const String& uid, const String& s
 }
 
 bool uploadRawFrame(const uint8_t* data, size_t len, const String& eventId,
-                    const String& uid, const String& source, unsigned long capturedAt,
-                    int& outHttpCode, String& outImageUrl) {
+                    int& outHttpCode, String& outSnapshotId) {
     outHttpCode = 0;
-    outImageUrl = "";
+    outSnapshotId = "";
 
     HTTPClient http;
     http.setConnectTimeout(CAM_UPLOAD_TIMEOUT_MS);
     http.setTimeout(CAM_UPLOAD_TIMEOUT_MS);
-    if (!http.begin(BACKEND_UPLOAD_URL)) {
-        Serial.printf("[CAM:%s] HTTP begin failed: %s\n", CAM_GATE, BACKEND_UPLOAD_URL);
+    // eventId chính là requestId trong lệnh chụp: backend dựa vào đó để ghép ảnh với đúng lượt xe.
+    const String url = String(BACKEND_URL) + "/api/camera/" + CAM_GATE + "/snapshot?requestId=" + eventId;
+    if (!http.begin(url)) {
+        Serial.printf("[CAM:%s] HTTP begin failed: %s\n", CAM_GATE, url.c_str());
         return false;
     }
 
     http.addHeader("Content-Type", "image/jpeg");
-    http.addHeader("X-Camera-Gate", CAM_GATE);
-    http.addHeader("X-Event-Id", eventId);
-    http.addHeader("X-Trigger-Source", source);
-    http.addHeader("X-Capture-Timestamp", String(capturedAt));
-    if (uid.length() > 0) http.addHeader("X-Card-Uid", uid);
     if (CAM_API_KEY[0] != '\0') http.addHeader("X-Camera-Key", CAM_API_KEY);
 
     outHttpCode = http.POST(const_cast<uint8_t*>(data), len);
@@ -427,14 +426,14 @@ bool uploadRawFrame(const uint8_t* data, size_t len, const String& eventId,
     if (outHttpCode < 0) {
         Serial.printf("[CAM:%s] HTTP POST failed code=%d reason=%s url=%s\n",
                       CAM_GATE, outHttpCode, HTTPClient::errorToString(outHttpCode).c_str(),
-                      BACKEND_UPLOAD_URL);
+                      url.c_str());
     }
     http.end();
 
     if (outHttpCode == 200 || outHttpCode == 201) {
         JsonDocument doc;
         if (deserializeJson(doc, resp) == DeserializationError::Ok) {
-            outImageUrl = doc["data"]["imageUrl"] | "";
+            outSnapshotId = doc["data"]["id"] | "";
         }
         return true;
     }
@@ -448,16 +447,12 @@ void processUploadOldestBackup() {
         return;
     }
 
-    String eventId, uid, source = "backup";
-    unsigned long capturedAt = 0;
+    String eventId;
     File meta = LittleFS.open(backupPath(seq, "json"), FILE_READ);
     if (meta) {
         JsonDocument doc;
         if (deserializeJson(doc, meta) == DeserializationError::Ok) {
             eventId = doc["eventId"] | "";
-            uid = doc["uid"] | "";
-            source = doc["source"] | "backup";
-            capturedAt = doc["capturedAt"] | 0UL;
         }
         meta.close();
     }
@@ -488,20 +483,20 @@ void processUploadOldestBackup() {
     }
 
     int httpCode = 0;
-    String imageUrl;
-    const bool ok = uploadRawFrame(buf, len, eventId, uid, source, capturedAt, httpCode, imageUrl);
+    String snapshotId;
+    const bool ok = uploadRawFrame(buf, len, eventId, httpCode, snapshotId);
     free(buf);
 
     if (ok) {
         removeBackupEntry(seq);
         if (backupCount > 0) --backupCount;
         lastUploadOk = true;
-        lastImageUrl = imageUrl;
+        lastSnapshotId = snapshotId;
         lastUploadAttempt = 0; // Tiếp tục đẩy bù ngay ảnh kế tiếp.
         Serial.printf("[CAM:%s] Uploaded backup seq=%lu eventId=%s (%u bytes) HTTP=%d (backupQueued=%u)\n",
                       CAM_GATE, (unsigned long)seq, eventId.c_str(),
                       unsigned(len), httpCode, unsigned(backupCount));
-        publishCamStatus("uploaded", eventId, len, imageUrl);
+        publishCamStatus("uploaded", eventId, len, snapshotId);
     } else {
         lastUploadOk = false;
         Serial.printf("[CAM:%s] Backup upload failed seq=%lu eventId=%s HTTP=%d (backupQueued=%u)\n",
@@ -517,11 +512,13 @@ void processUploadQueue() {
         return;
     }
     if (queueCount == 0 && backupCount == 0) return;
-    if (lastUploadAttempt && millis() - lastUploadAttempt < CAM_RETRY_MS) return;
+    // Ảnh vừa chụp gửi ngay: backend chỉ chờ vài giây, xe đang đứng ở cổng.
+    // Ảnh tồn trong Flash gửi bù sau, thử lại mỗi CAM_RETRY_MS.
+    const bool freshFrame = queueCount > 0 && frameQueue[queueHead].attempts == 0;
+    if (!freshFrame && lastUploadAttempt && millis() - lastUploadAttempt < CAM_RETRY_MS) return;
     lastUploadAttempt = millis();
 
-    // Ưu tiên đẩy bù ảnh backup trong Flash theo đúng thứ tự FIFO trước.
-    if (backupCount > 0) {
+    if (queueCount == 0) {
         processUploadOldestBackup();
         return;
     }
@@ -530,16 +527,14 @@ void processUploadQueue() {
     ++frame.attempts;
 
     int httpCode = 0;
-    String imageUrl;
-    const bool ok = uploadRawFrame(frame.data, frame.len, frame.eventId,
-                                   frame.uid, frame.source, frame.capturedAt,
-                                   httpCode, imageUrl);
+    String snapshotId;
+    const bool ok = uploadRawFrame(frame.data, frame.len, frame.eventId, httpCode, snapshotId);
 
     if (ok) {
         const String eventId = frame.eventId;
         const size_t bytes = frame.len;
         lastUploadOk = true;
-        lastImageUrl = imageUrl;
+        lastSnapshotId = snapshotId;
 
         releaseFrame(frame);
         queueHead = (queueHead + 1) % CAM_QUEUE_MAX;
@@ -548,8 +543,8 @@ void processUploadQueue() {
 
         Serial.printf("[CAM:%s] Uploaded eventId=%s (%u bytes) HTTP=%d url=%s (psram=%u backup=%u)\n",
                       CAM_GATE, eventId.c_str(), unsigned(bytes), httpCode,
-                      imageUrl.c_str(), unsigned(queueCount), unsigned(backupCount));
-        publishCamStatus("uploaded", eventId, bytes, imageUrl);
+                      snapshotId.c_str(), unsigned(queueCount), unsigned(backupCount));
+        publishCamStatus("uploaded", eventId, bytes, snapshotId);
     } else {
         lastUploadOk = false;
         Serial.printf("[CAM:%s] Upload failed eventId=%s HTTP=%d attempt=%u -> backing up to Flash\n",
@@ -569,7 +564,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     if (gate != CAM_GATE && gate != "all") return;
 
     pendingTrigger.active = true;
-    pendingTrigger.eventId = doc["eventId"] | "";
+    pendingTrigger.eventId = doc["requestId"] | "";
     pendingTrigger.uid = doc["uid"] | "";
     pendingTrigger.source = doc["source"] | "mqtt";
 }
@@ -609,7 +604,7 @@ void setupHttpServer() {
         doc["backupFreeBytes"] = backupFreeBytes();
         doc["lastEventId"] = lastEventId;
         doc["lastUploadOk"] = lastUploadOk;
-        doc["lastImageUrl"] = lastImageUrl;
+        doc["lastSnapshotId"] = lastSnapshotId;
         doc["uptime"] = millis() / 1000;
         String out;
         serializeJson(doc, out);
@@ -625,7 +620,7 @@ void setupHttpServer() {
         if (server.hasArg("plain") && server.arg("plain").length() > 0) {
             JsonDocument doc;
             if (deserializeJson(doc, server.arg("plain")) == DeserializationError::Ok) {
-                eventId = doc["eventId"] | "";
+                eventId = doc["requestId"] | "";
                 uid = doc["uid"] | "";
                 source = doc["source"] | "lan_http";
             }
