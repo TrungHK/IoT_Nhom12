@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, X } from 'lucide-react';
+import { Camera, X, AlertTriangle } from 'lucide-react';
 import { fetchSnapshotUrl } from '../services/apiClient';
-import { GATE_LABELS, PLATE_CHECKS, formatDateTime, formatPlate } from '../utils/format';
+import { useParking } from '../context/ParkingContext';
+import { CARD_TYPE_LABELS, GATE_LABELS, PLATE_CHECKS, formatDateTime, formatPlate, formatTime } from '../utils/format';
 
 // Ảnh ESP32-CAM chụp ở cổng (tải kèm token đăng nhập)
 export function SnapshotImage({ id, alt }) {
@@ -105,6 +106,112 @@ export function SnapshotModal({ log, onClose }) {
           <PlateCheckBadge log={log} />
           {log.plateText ? <span>· OCR đọc: <span className="mono">{log.plateText}</span></span> : null}
         </div>
+      </div>
+    </div>
+  );
+}
+
+// Khung tự động mở lên khi có xe quẹt thẻ vào mà camera/OCR không đọc được biển số
+export function ManualPlateModal() {
+  const { missingPlateCards, setEntryPlate } = useParking();
+  const [dismissed, setDismissed] = useState(() => new Set());
+  const [plate, setPlate] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const queue = missingPlateCards.filter((card) => !dismissed.has(`${card.uid}:${card.needsManualPlate?.at}`));
+  const current = queue[0] || null;
+  const eventKey = current ? `${current.uid}:${current.needsManualPlate?.at}` : '';
+
+  useEffect(() => {
+    setPlate('');
+    setError('');
+  }, [eventKey]);
+
+  if (!current) return null;
+
+  const info = current.needsManualPlate || {};
+  const reasonLabel = PLATE_CHECKS[info.reason]?.label || 'Camera chưa kết nối';
+
+  const handleDismiss = () => {
+    setDismissed((prev) => new Set(prev).add(eventKey));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      await setEntryPlate(current.uid, plate.trim().toUpperCase());
+      setPlate('');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal-box" role="dialog" aria-modal="true" aria-label="Nhập biển số thủ công">
+        <div className="modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertTriangle size={18} color="#f59e0b" />
+            <h3 style={{ fontSize: 17, fontWeight: 700 }}>Nhập biển số thủ công</h3>
+            {queue.length > 1 && <span className="badge badge-warning">1 / {queue.length}</span>}
+          </div>
+          <button className="btn-icon" onClick={handleDismiss} aria-label="Để sau"><X size={18} /></button>
+        </div>
+
+        <p className="text-small" style={{ marginBottom: 14 }}>
+          Xe vừa quẹt thẻ vào lúc <strong>{formatTime(info.at)}</strong> nhưng không đọc được biển số ({reasonLabel}).
+          Nhập biển số để gắn với thẻ và đối chiếu khi xe ra.
+        </p>
+
+        <div className="device-row" style={{ marginBottom: 14, padding: '10px 14px' }}>
+          <div>
+            <div>
+              <strong className="mono">{current.uid}</strong>
+              {' · '}
+              <span className={`badge ${current.cardType === 'guest' ? 'badge-warning' : 'badge-info'}`}>
+                {CARD_TYPE_LABELS[current.cardType] || 'Thành viên'}
+              </span>
+            </div>
+            {current.cardType !== 'guest' && current.ownerName && (
+              <div className="text-small">{current.ownerName}{current.apartment ? ` · ${current.apartment}` : ''}</div>
+            )}
+          </div>
+        </div>
+
+        {info.snapshot && (
+          <figure className="snapshot-figure" style={{ marginBottom: 14 }}>
+            <SnapshotImage id={info.snapshot} alt="Ảnh xe lúc vào" />
+          </figure>
+        )}
+
+        {error && <div className="alert alert-danger" style={{ marginBottom: 12 }}>{error}</div>}
+
+        <form onSubmit={handleSubmit} className="stack-lg" style={{ gap: 14 }}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="manual-plate-input">Biển số xe *</label>
+            <input
+              id="manual-plate-input"
+              type="text"
+              className="form-control mono"
+              placeholder="VD: 29A-123.45"
+              value={plate}
+              onChange={(e) => setPlate(e.target.value)}
+              autoFocus
+              required
+            />
+          </div>
+          <div className="modal-footer" style={{ marginTop: 4 }}>
+            <button type="button" className="btn btn-outline" onClick={handleDismiss} disabled={saving}>Để sau</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Đang lưu...' : 'Lưu biển số'}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

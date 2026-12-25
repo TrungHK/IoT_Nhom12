@@ -146,7 +146,7 @@ export default function DevicesPage() {
           <div>
             <div className="card-title">
               <Activity size={20} color="#10b981" />
-              <span>UC12 · Cảm biến siêu âm HC-SR04</span>
+              <span>Cảm biến siêu âm HC-SR04</span>
             </div>
             <div className="card-subtitle">Khoảng cách ≤ 15 cm được tính là có xe. "Không đo được": kiểm tra dây nối hoặc vật cản.</div>
           </div>

@@ -104,6 +104,11 @@ export const ParkingProvider = ({ children }) => {
     }))
     .sort((a, b) => a.timestamp - b.timestamp);
 
+  // Xe vừa quẹt vào nhưng camera/OCR không đọc được biển số → tự bật khung nhập biển thủ công
+  const missingPlateCards = Object.values(cards)
+    .filter((card) => card.inside && card.needsManualPlate)
+    .sort((a, b) => (a.needsManualPlate.at || 0) - (b.needsManualPlate.at || 0));
+
   return (
     <ParkingContext.Provider value={{
       parkingStatus,
@@ -113,6 +118,7 @@ export const ParkingProvider = ({ children }) => {
       users,
       devices,
       plateAlerts,
+      missingPlateCards,
       esp32Online,
       backendConnected,
       loaded,
@@ -120,6 +126,7 @@ export const ParkingProvider = ({ children }) => {
       // UC06–UC09
       upsertCard: (card) => call(() => apiClient.upsertCard(card), loadCards),
       toggleCardStatus: (uid) => call(() => apiClient.toggleCard(uid), loadCards),
+      setEntryPlate: (uid, licensePlate) => call(() => apiClient.setEntryPlate(uid, licensePlate), refresh),
       deleteCard: (uid) => call(() => apiClient.deleteCard(uid), loadCards),
       // UC10, UC11
       verifyCard: (gate, uid, extra) => call(() => apiClient.verifyCard(gate, uid, extra), refresh),

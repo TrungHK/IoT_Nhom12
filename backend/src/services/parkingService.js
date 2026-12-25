@@ -29,8 +29,10 @@ function checkCard(card, gate, status, now = Date.now()) {
   // Xe đã vào thì luôn được ra, kể cả khi thẻ vừa bị khóa hoặc hết hạn
   if (gate === 'exit') return card.inside ? decide(true, 'OK_EXIT') : decide(false, 'NOT_INSIDE');
   if (card.status === 'blocked') return decide(false, 'BLOCKED');
-  if (card.status === 'returned') return decide(false, 'RETURNED');
-  if (card.expiresAt && now > card.expiresAt) return decide(false, 'EXPIRED');
+  // Thẻ khách dùng lại nhiều lượt: không chặn trạng thái returned hay hết hạn
+  const isGuest = card.cardType === 'guest';
+  if (!isGuest && card.status === 'returned') return decide(false, 'RETURNED');
+  if (!isGuest && card.expiresAt && now > card.expiresAt) return decide(false, 'EXPIRED');
   if (card.inside) return decide(false, 'ALREADY_INSIDE');
   if (status && status.totalSlots > 0 && status.availableSlots <= 0) return decide(false, 'PARKING_FULL');
   return decide(true, 'OK_ENTRY');
@@ -51,14 +53,15 @@ function checkPlate(camera, expected) {
 }
 
 // Cổng có camera: chụp, đọc biển số và so sánh
-//   cổng vào: so với biển đã đăng ký của thẻ – chỉ ghi chú, vẫn cho vào
-//   cổng ra:  so với biển chụp lúc xe vào – khác hẳn (MISMATCH) thì không mở cổng, giữ xe chờ nhân viên kiểm tra
-//             (thẻ được đánh dấu plateHold: quẹt lại chỉ qua được khi camera đọc khớp, không qua được bằng cách che biển
-//             hay lúc OCR/camera lỗi)
+//   cổng vào: lưu biển chụp được vào entryPlate (thẻ khách tự gắn thêm vào licensePlate)
+//   cổng ra:  so với biển chụp lúc xe vào (hoặc biển nhân viên nhập thủ công cho thẻ khách) – khác hẳn (MISMATCH) thì chặn
 async function inspectPlate(gate, card) {
   const camera = await capturePlate(gate);
   if (!camera) return {}; // cổng chưa có camera: không kiểm tra biển số
-  const expected = gate === 'exit' ? card.entryPlate || '' : normalizePlate(card.licensePlate);
+  const isGuest = card.cardType === 'guest';
+  const expected = gate === 'exit'
+    ? card.entryPlate || (isGuest ? normalizePlate(card.licensePlate) : '')
+    : '';
   return {
     plate: camera.plate,
     plateConfidence: camera.confidence,
@@ -100,6 +103,10 @@ async function handleCardSwipe({ gate, uid, source = 'rfid', by = '', skipPlateC
     else if (card.plateHold && !PLATE_OK.includes(plateInfo.plateCheck)) decision = decide(false, 'PLATE_HOLD');
   }
 
+  const isGuest = Boolean(card && card.cardType === 'guest');
+  const guestEntryPlate = decision.allowed && gate === 'entry' && isGuest ? formatPlate(plateInfo.plate || '') : '';
+  const needsManualPlate = decision.allowed && gate === 'entry' && !plateInfo.plate;
+
   const log = {
     gate,
     uid: cardUid,
@@ -109,30 +116,39 @@ async function handleCardSwipe({ gate, uid, source = 'rfid', by = '', skipPlateC
     message: decision.message,
     cardType: card ? card.cardType || 'resident' : 'unknown',
     ownerName: (card && card.ownerName) || '',
-    licensePlate: (card && card.licensePlate) || '',
+    licensePlate: guestEntryPlate || formatPlate(plateInfo.plate || '') || (isGuest && card && card.licensePlate) || formatPlate(card && card.entryPlate) || '',
+    ...(needsManualPlate ? { note: 'Không đọc được biển số – cần nhân viên kiểm tra và nhập thủ công' } : {}),
     source, // 'rfid' | 'web'
     by,
     timestamp: now,
     ...plateInfo
   };
 
+  const logRef = await db.ref('parking/logs').push(log);
+
   if (decision.allowed && gate === 'entry') {
-    // Lưu biển chụp lúc vào để so khi xe ra (null = xóa biển của lượt trước)
+    // Lưu biển chụp lúc vào để so khi xe ra; nếu không đọc được biển thì gắn cờ needsManualPlate để web bật khung nhập
+    const guestFields = isGuest
+      ? { status: 'active', expiresAt: null, licensePlate: guestEntryPlate, updatedAt: now, updatedBy: by || 'Hệ thống' }
+      : {};
+    const manualPlateFlag = needsManualPlate
+      ? { at: now, logId: logRef.key, snapshot: plateInfo.snapshot || '', reason: plateInfo.plateCheck || 'NO_CAMERA' }
+      : null;
     await cardRef.update({
-      inside: true, lastEntryAt: now, entryPlate: plateInfo.plate || null, entrySnapshot: plateInfo.snapshot || null, plateHold: null
+      inside: true, lastEntryAt: now, entryPlate: plateInfo.plate || null, entrySnapshot: plateInfo.snapshot || null, plateHold: null, needsManualPlate: manualPlateFlag, ...guestFields
     });
   } else if (decision.allowed) {
     log.durationMs = card.lastEntryAt ? now - card.lastEntryAt : null;
-    const isGuest = card.cardType === 'guest';
-    // UC08: thẻ khách tự động thu hồi khi xe ra (ghi lại lúc và ai thu hồi để web hiện đúng cột "Cập nhật")
-    const revoke = isGuest ? { status: 'returned', updatedAt: now, updatedBy: by || 'Hệ thống' } : {};
-    await cardRef.update({ inside: false, lastExitAt: now, entryPlate: null, entrySnapshot: null, plateHold: null, ...revoke });
-    if (isGuest) await publishWhitelist();
+    await logRef.update({ durationMs: log.durationMs });
+    // Thẻ khách: giải phóng biển số gắn tạm khi xe ra để dùng lại ngay cho khách tiếp theo
+    const guestReset = isGuest
+      ? { status: 'active', licensePlate: '', expiresAt: null, updatedAt: now, updatedBy: by || 'Hệ thống' }
+      : {};
+    await cardRef.update({ inside: false, lastExitAt: now, entryPlate: null, entrySnapshot: null, plateHold: null, needsManualPlate: null, ...guestReset });
   } else if (decision.reason === 'PLATE_MISMATCH') {
     // Giữ xe: web hiện cảnh báo (ảnh lúc vào + ảnh lúc ra) cho tới khi nhân viên cho ra hoặc camera đọc lại khớp
     await cardRef.update({ plateHold: { at: now, plate: plateInfo.plate || '', snapshot: plateInfo.snapshot || '' } });
   }
-  await db.ref('parking/logs').push(log);
 
   publish(TOPICS.rfidResult, {
     gate,

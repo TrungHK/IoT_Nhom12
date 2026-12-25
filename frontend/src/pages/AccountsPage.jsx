@@ -56,7 +56,7 @@ export default function AccountsPage() {
           <div>
             <div className="card-title">
               <Users size={20} color="#60a5fa" />
-              <span>UC14 · Quản lý tài khoản hệ thống</span>
+              <span>Quản lý tài khoản hệ thống</span>
             </div>
             <div className="card-subtitle">Tài khoản bị khóa không đăng nhập được. Không thể khóa hoặc xóa chính mình.</div>
           </div>

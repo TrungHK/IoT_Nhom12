@@ -160,14 +160,13 @@ export default function ReportsPage() {
   ];
 
   const cardRows = [
-    ['Thẻ cư dân', cards.resident],
-    ['Thẻ khách vãng lai', cards.guest],
+    ['Thẻ thành viên', cards.resident],
+    ['Thẻ Guest', cards.guest],
     ['Thẻ đang hoạt động', cards.active],
     ['Thẻ bị khóa', cards.blocked],
-    ['Thẻ khách đã thu hồi', cards.returned],
     ['Xe có thẻ đang trong bãi', cards.inside],
-    ['Lượt vào của cư dân (trong kỳ)', traffic.residents],
-    ['Lượt vào của khách (trong kỳ)', traffic.guests]
+    ['Lượt vào của thành viên (trong kỳ)', traffic.residents],
+    ['Lượt vào của Guest (trong kỳ)', traffic.guests]
   ];
 
   return (
@@ -177,7 +176,7 @@ export default function ReportsPage() {
           <div>
             <div className="card-title">
               <BarChart3 size={20} color="#60a5fa" />
-              <span>UC13 · Báo cáo hoạt động bãi đỗ xe</span>
+              <span>Báo cáo hoạt động bãi đỗ xe</span>
             </div>
             <div className="card-subtitle">Thống kê theo giờ Việt Nam. Lượt mở cổng thủ công được tính vào lượt vào/ra.</div>
           </div>

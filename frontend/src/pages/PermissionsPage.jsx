@@ -5,17 +5,16 @@ import { useAuth } from '../context/AuthContext';
 import Notice, { useNotice } from '../components/common/Notice';
 import { ROLES, ROLE_LABELS } from '../utils/permissions';
 
-const USE_CASE_MATRIX = [
-  { code: 'UC01', name: 'Đăng nhập hệ thống', manager: true, staff: true, admin: true },
-  { code: 'UC02 - UC04', name: 'Xem tổng quan, vị trí đỗ & số chỗ trống', manager: true, staff: true, admin: false },
-  { code: 'UC05', name: 'Xem lịch sử xe vào/ra', manager: true, staff: true, admin: false },
-  { code: 'UC06 - UC07', name: 'Quản lý & Đăng ký thẻ cư dân', manager: true, staff: false, admin: false },
-  { code: 'UC08', name: 'Quản lý thẻ khách vãng lai', manager: true, staff: false, admin: false },
-  { code: 'UC09', name: 'Cấp thẻ RFID tạm thời', manager: true, staff: true, admin: false },
-  { code: 'UC10 - UC11', name: 'Xác thực thẻ RFID & Ghi nhận xe vào/ra', manager: false, staff: true, admin: false },
-  { code: 'UC12', name: 'Theo dõi trạng thái thiết bị', manager: false, staff: true, admin: false },
-  { code: 'UC13', name: 'Xem báo cáo hoạt động bãi xe', manager: true, staff: false, admin: false },
-  { code: 'UC14 - UC15', name: 'Quản lý tài khoản & Phân quyền người dùng', manager: false, staff: false, admin: true }
+const PERMISSION_MATRIX = [
+  { name: 'Đăng nhập hệ thống', manager: true, staff: true, admin: true },
+  { name: 'Xem tổng quan, vị trí đỗ & số chỗ trống', manager: true, staff: true, admin: false },
+  { name: 'Xem lịch sử xe vào/ra', manager: true, staff: true, admin: false },
+  { name: 'Thêm / sửa / khóa / xóa thẻ RFID (Thành viên & Guest)', manager: true, staff: false, admin: false },
+  { name: 'Tra cứu thẻ RFID & nhập biển số thủ công (Guest)', manager: true, staff: true, admin: false },
+  { name: 'Xác thực thẻ RFID & Ghi nhận xe vào/ra', manager: false, staff: true, admin: false },
+  { name: 'Theo dõi trạng thái thiết bị', manager: false, staff: true, admin: false },
+  { name: 'Xem báo cáo hoạt động bãi xe', manager: true, staff: false, admin: false },
+  { name: 'Quản lý tài khoản & Phân quyền người dùng', manager: false, staff: false, admin: true }
 ];
 
 export default function PermissionsPage() {
@@ -36,7 +35,7 @@ export default function PermissionsPage() {
           <div>
             <div className="card-title">
               <Shield size={20} color="#60a5fa" />
-              <span>UC15 · Phân quyền người dùng</span>
+              <span>Phân quyền người dùng</span>
             </div>
             <div className="card-subtitle">
               Gán hoặc thay đổi vai trò của tài khoản. Không thể tự hạ quyền của chính mình.
@@ -87,8 +86,8 @@ export default function PermissionsPage() {
       <div className="card">
         <div className="card-header">
           <div>
-            <div className="card-title">Ma trận phân quyền theo Use Case</div>
-            <div className="card-subtitle">Ánh xạ đúng theo sơ đồ Use Case hệ thống bãi đỗ xe thông minh</div>
+            <div className="card-title">Ma trận phân quyền hệ thống</div>
+            <div className="card-subtitle">Quyền truy cập theo từng vai trò trong hệ thống bãi đỗ xe thông minh</div>
           </div>
         </div>
 
@@ -96,7 +95,6 @@ export default function PermissionsPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Mã UC</th>
                 <th>Chức năng</th>
                 <th style={{ textAlign: 'center' }}>Quản lý bãi xe</th>
                 <th style={{ textAlign: 'center' }}>Nhân viên bãi đỗ</th>
@@ -104,9 +102,8 @@ export default function PermissionsPage() {
               </tr>
             </thead>
             <tbody>
-              {USE_CASE_MATRIX.map((row) => (
-                <tr key={row.code}>
-                  <td className="mono" style={{ fontWeight: 700 }}>{row.code}</td>
+              {PERMISSION_MATRIX.map((row) => (
+                <tr key={row.name}>
                   <td>{row.name}</td>
                   <td style={{ textAlign: 'center' }}>
                     {row.manager ? <Check size={16} color="#10b981" /> : <X size={16} color="#475569" />}

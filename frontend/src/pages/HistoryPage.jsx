@@ -65,7 +65,7 @@ export default function HistoryPage() {
         <div>
           <div className="card-title">
             <History size={20} color="#60a5fa" />
-            <span>UC05 · Lịch sử xe vào / ra</span>
+            <span>Lịch sử xe vào / ra</span>
           </div>
           <div className="card-subtitle">Mọi lượt quẹt thẻ tại cổng (cả lượt bị từ chối) và lượt mở cổng thủ công</div>
         </div>

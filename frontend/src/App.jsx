@@ -6,21 +6,20 @@ import Topbar from './components/layout/Topbar';
 import LoginPage from './pages/LoginPage';
 import OverviewPage from './pages/OverviewPage';
 import HistoryPage from './pages/HistoryPage';
-import ResidentCardsPage from './pages/ResidentCardsPage';
-import GuestCardsPage from './pages/GuestCardsPage';
+import RfidCardsPage from './pages/RfidCardsPage';
 import GateOperationsPage from './pages/GateOperationsPage';
 import DevicesPage from './pages/DevicesPage';
 import ReportsPage from './pages/ReportsPage';
 import AccountsPage from './pages/AccountsPage';
 import PermissionsPage from './pages/PermissionsPage';
-import { getDefaultPageForRole, hasAccess } from './utils/permissions';
+import { ManualPlateModal } from './components/PlateCamera';
+import { ROLES, getDefaultPageForRole, hasAccess } from './utils/permissions';
 
 const PAGE_TITLES = {
   overview: 'Tổng quan bãi đỗ xe',
   history: 'Lịch sử xe vào / ra',
-  'resident-cards': 'Quản lý thẻ cư dân',
-  'guest-cards': 'Quản lý thẻ khách vãng lai',
-  'gate-ops': 'Vận hành & Xác thực cổng RFID',
+  'rfid-cards': 'Quản lý thẻ RFID',
+  'gate-ops': 'Vận hành cổng',
   devices: 'Theo dõi trạng thái thiết bị',
   reports: 'Báo cáo hoạt động bãi xe',
   accounts: 'Quản lý tài khoản',
@@ -54,10 +53,8 @@ function AppContent() {
         return <OverviewPage />;
       case 'history':
         return <HistoryPage />;
-      case 'resident-cards':
-        return <ResidentCardsPage />;
-      case 'guest-cards':
-        return <GuestCardsPage />;
+      case 'rfid-cards':
+        return <RfidCardsPage />;
       case 'gate-ops':
         return <GateOperationsPage />;
       case 'devices':
@@ -89,6 +86,8 @@ function AppContent() {
         />
         <main className="main-content">{renderPage()}</main>
       </div>
+
+      {(currentUser.role === ROLES.STAFF || currentUser.role === ROLES.MANAGER) && <ManualPlateModal />}
     </div>
   );
 }

@@ -104,6 +104,8 @@ export const apiClient = {
   getCards: () => request('/api/cards'),
   upsertCard: (card) => request('/api/cards', send('POST', card)),
   toggleCard: (uid) => request(`/api/cards/${encodeURIComponent(uid)}/toggle`, { method: 'PATCH' }),
+  setEntryPlate: (uid, licensePlate) =>
+    request(`/api/cards/${encodeURIComponent(uid)}/entry-plate`, send('PATCH', { licensePlate })),
   deleteCard: (uid) => request(`/api/cards/${encodeURIComponent(uid)}`, { method: 'DELETE' }),
 
   // UC13

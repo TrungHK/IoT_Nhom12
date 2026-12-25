@@ -37,7 +37,7 @@ export default function LoginPage() {
           </div>
           <div>
             <h1 style={{ fontSize: 20, fontWeight: 700 }}>Smart Parking System</h1>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>UC01 · Đăng nhập hệ thống quản lý bãi đỗ xe</p>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Đăng nhập hệ thống quản lý bãi đỗ xe</p>
           </div>
         </div>
 
