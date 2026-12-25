@@ -67,19 +67,23 @@ test('MQTT quẹt thẻ cư dân: vào, chống quẹt lặp, ra', async () => {
   assert.equal((await read('parking/cards/E34B192A')).inside, false);
 });
 
-test('MQTT thẻ khách: tự thu hồi khi xe ra và cập nhật whitelist', async () => {
+test('MQTT thẻ khách: dùng lại nhiều lượt, giải phóng biển số khi xe ra', async () => {
   reset();
   await handleMessage(TOPICS.rfidEvent, { gate: 'entry', uid: 'GUEST001' });
+  const inside = await read('parking/cards/GUEST001');
+  assert.equal(inside.inside, true);
+  assert.equal(inside.status, 'active');
+  const entryLog = (await logs()).at(-1);
+  assert.ok(entryLog.note.includes('thủ công'), 'không có camera/OCR → ghi chú nhân viên nhập biển thủ công');
+
   const before = Date.now();
   await handleMessage(TOPICS.rfidEvent, { gate: 'exit', uid: 'GUEST001' });
   const guest = await read('parking/cards/GUEST001');
-  assert.equal(guest.status, 'returned');
+  assert.equal(guest.inside, false);
+  assert.equal(guest.status, 'active', 'thẻ khách vẫn active để phát lại ngay cho khách tiếp theo');
+  assert.equal(guest.licensePlate, '', 'xóa biển số gắn tạm sau khi xe ra');
   assert.ok(guest.updatedAt >= before);
   assert.equal(guest.updatedBy, 'Hệ thống');
-  const whitelist = sent(TOPICS.cardsSync).at(-1);
-  assert.ok(!whitelist.uids.includes('GUEST001'));
-  assert.ok(whitelist.uids.includes('E34B192A'));
-  assert.equal(published.find((m) => m.topic === TOPICS.cardsSync).options.retain, true);
 });
 
 test('MQTT thẻ lạ / bãi đầy: ghi lịch sử bị từ chối, không mở cổng', async () => {

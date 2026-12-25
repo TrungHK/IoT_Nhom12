@@ -922,3 +922,45 @@ input, select, textarea {
 /* Trong bảng: nhãn và biển số giữ trên một dòng, bảng cuộn ngang thay vì bóp chữ */
 .data-table .badge,
 .data-table .link-btn { white-space: nowrap; }
+
+/* Tabs (Quản lý thẻ RFID: Thẻ thành viên | Thẻ Guest) */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 16px;
+}
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  transition: all var(--transition);
+}
+.tab-btn:hover {
+  color: var(--text-primary);
+}
+.tab-btn.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.tab-count {
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.tab-btn.active .tab-count {
+  background-color: var(--primary-soft);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #60a5fa;
+}

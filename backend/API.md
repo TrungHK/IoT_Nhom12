@@ -13,7 +13,7 @@ ESP32 ──MQTT──► bridgeService ──► Firebase RTDB ◄── REST A
 cd backend
 npm install        # hoặc: pnpm install – node_modules không có trên git, mỗi máy tự cài
 npm start          # hoặc: npm run dev (tự khởi động lại khi sửa code)
-npm test           # 35 kiểm thử, không cần Firebase/MQTT/OCR
+npm test           # 37 kiểm thử, không cần Firebase/MQTT/OCR
 ```
 
 - **Không có `serviceAccountKey.json`** → backend dùng CSDL tạm trong RAM có sẵn dữ liệu mẫu (3 thẻ, 3 tài khoản demo).

@@ -59,14 +59,14 @@ test('UC02–UC04: trạng thái bãi đỗ', async () => {
   assert.equal(res.body.data.slots.length, 4);
 });
 
-test('UC06/UC07: quản lý đăng ký, khóa, xóa thẻ cư dân', async () => {
+test('UC06/UC07: quản lý đăng ký, khóa, xóa thẻ thành viên (không lưu biển số)', async () => {
   const created = await call('POST', '/api/cards', {
     role: 'manager',
     body: { uid: 'c1 d2 e3 f4', cardType: 'resident', ownerName: 'Phạm Văn C', licensePlate: '29a-111.22', apartment: 'P0301' }
   });
   assert.equal(created.status, 201);
   assert.equal(created.body.data.uid, 'C1D2E3F4');
-  assert.equal(created.body.data.licensePlate, '29A-111.22');
+  assert.equal(created.body.data.licensePlate, undefined);
   assert.equal(created.body.data.expiresAt, null);
   assert.ok(published.some((m) => m.topic === TOPICS.cardsSync && m.payload.uids.includes('C1D2E3F4')));
 
@@ -83,15 +83,19 @@ test('UC06/UC07: quản lý đăng ký, khóa, xóa thẻ cư dân', async () =>
   assert.equal((await call('DELETE', '/api/cards/C1D2E3F4', { role: 'manager' })).status, 404);
 });
 
-test('UC08/UC09: nhân viên chỉ cấp được thẻ khách, có hạn dùng', async () => {
-  const guest = await call('POST', '/api/cards', { role: 'staff', body: { uid: '11223344', cardType: 'guest', licensePlate: '51G-246.80' } });
+test('UC08/UC09: chỉ quản lý thêm được thẻ Guest; nhân viên chỉ cập nhật biển số cho thẻ Guest đã có', async () => {
+  const guest = await call('POST', '/api/cards', { role: 'manager', body: { uid: '11223344', cardType: 'guest' } });
   assert.equal(guest.status, 201);
   assert.equal(guest.body.data.ownerName, 'Khách vãng lai');
-  assert.ok(guest.body.data.expiresAt > Date.now());
+  assert.equal(guest.body.data.licensePlate, '');
+  assert.equal(guest.body.data.expiresAt, null);
 
+  assert.equal((await call('POST', '/api/cards', { role: 'staff', body: { uid: '99887766', cardType: 'guest' } })).status, 403, 'nhân viên không được thêm thẻ Guest mới');
+  const updated = await call('POST', '/api/cards', { role: 'staff', body: { uid: 'GUEST001', cardType: 'guest', licensePlate: '30F-999.11' } });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.data.licensePlate, '30F-999.11');
   assert.equal((await call('POST', '/api/cards', { role: 'staff', body: { uid: '55667788', cardType: 'resident', ownerName: 'X' } })).status, 403);
   assert.equal((await call('POST', '/api/cards', { role: 'staff', body: { uid: 'E34B192A', cardType: 'guest' } })).status, 403, 'không ghi đè thẻ cư dân');
-  assert.equal((await call('POST', '/api/cards', { role: 'staff', body: { uid: '99887766', cardType: 'guest', expiresAt: Date.now() - 1000 } })).status, 400);
 });
 
 test('UC10/UC11: nhân viên xác thực thẻ trên web, mở cổng thủ công, xem lịch sử (UC05)', async () => {
@@ -144,7 +148,7 @@ test('UC13: báo cáo thống kê', async () => {
   );
   assert.equal(report.hourly.reduce((sum, h) => sum + h.entries, 0), 2);
   assert.equal(report.daily.length, 1);
-  assert.equal(report.cards.returned, 1);
+  assert.equal(report.cards.active, 3);
   assert.equal(report.cards.inside, 1);
   assert.equal(report.occupancy.totalSlots, 4);
   assert.equal((await call('GET', '/api/reports/summary?from=10&to=5', { role: 'manager' })).status, 400);

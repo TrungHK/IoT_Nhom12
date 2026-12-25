@@ -7,8 +7,8 @@ const DEMO_USERS = {
 
 function sampleData() {
   const now = Date.now();
-  const card = (uid, cardType, ownerName, licensePlate, extra = {}) => ({
-    uid, cardType, ownerName, licensePlate, phone: '', apartment: '', status: 'active', inside: false, createdAt: now, updatedAt: now, ...extra
+  const card = (uid, cardType, ownerName, extra = {}) => ({
+    uid, cardType, ownerName, phone: '', apartment: '', status: 'active', inside: false, createdAt: now, updatedAt: now, ...extra
   });
   return {
     parking: {
@@ -19,9 +19,9 @@ function sampleData() {
         updatedAt: now
       },
       cards: {
-        E34B192A: card('E34B192A', 'resident', 'Nguyễn Văn An', '29A-123.45', { apartment: 'P1204 - Tòa A', phone: '0912345678' }),
-        A18C339F: card('A18C339F', 'resident', 'Trần Thị Bình', '30E-888.88', { apartment: 'P0802 - Tòa B', phone: '0987654321' }),
-        GUEST001: card('GUEST001', 'guest', 'Khách vãng lai #01', '29H-567.89')
+        E34B192A: card('E34B192A', 'resident', 'Nguyễn Văn An', { apartment: 'P1204 - Tòa A', phone: '0912345678' }),
+        A18C339F: card('A18C339F', 'resident', 'Trần Thị Bình', { apartment: 'P0802 - Tòa B', phone: '0987654321' }),
+        GUEST001: card('GUEST001', 'guest', 'Guest', { licensePlate: '' })
       },
       users: Object.fromEntries(Object.values(DEMO_USERS).map((u) => [u.uid, { ...u, createdAt: now }]))
     }

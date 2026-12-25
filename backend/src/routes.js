@@ -31,6 +31,7 @@ router.get('/camera/snapshots/:id', managerOrStaff, r(camera.getSnapshot)); //  
 router.get('/cards', managerOrStaff, r(cards.list)); //                                  UC06, UC08
 router.post('/cards', managerOrStaff, r(cards.upsert)); //                               UC07, UC09 (staff: chỉ thẻ khách)
 router.patch('/cards/:uid/toggle', manager, r(cards.toggle)); //                         UC06, UC08
+router.patch('/cards/:uid/entry-plate', managerOrStaff, r(cards.setEntryPlate)); //      nhập biển số thủ công khi OCR lỗi
 router.delete('/cards/:uid', manager, r(cards.remove)); //                               UC06, UC08
 
 router.get('/reports/summary', manager, r(reports.summary)); //                         UC13

@@ -90,7 +90,7 @@ test('Vào và ra cùng một xe: biển khớp, mở cổng, lưu ảnh', async
   const entry = await swipe('entry', 'E34B192A');
   assert.equal(entry.reason, 'OK_ENTRY');
   assert.equal(entry.log.plate, '29A12345');
-  assert.equal(entry.log.plateCheck, 'MATCH', 'khớp biển đã đăng ký của thẻ');
+  assert.equal(entry.log.plateCheck, 'NO_REFERENCE', 'thẻ thành viên không lưu biển cố định, ghi nhận biển lúc vào để so lúc ra');
   const saved = await read(`parking/snapshots/${entry.log.snapshot}`);
   assert.equal(saved.gate, 'entry');
   assert.equal(Buffer.from(saved.imageBase64, 'base64').toString(), '29A-123.45', 'ảnh lưu trên Firebase dạng base64');
@@ -205,6 +205,62 @@ test('OCR đọc sai 1 ký tự, ảnh mờ, camera không gửi ảnh, OCR tắ
   result = await exitWith('29A-123.45', { ocrUrl: 'http://127.0.0.1:9' });
   assert.equal(result.reason, 'OK_EXIT');
   assert.equal(result.log.plateCheck, 'OCR_OFFLINE');
+});
+
+test('Thẻ khách + camera: quẹt vào tự gắn biển vào UID, quẹt ra so biển rồi xóa biển gắn tạm', async () => {
+  await reset();
+  cameraImage.entry = '30F-999.11';
+  const entry = await swipe('entry', 'GUEST001');
+  assert.equal(entry.reason, 'OK_ENTRY');
+  assert.equal(entry.log.licensePlate, '30F-999.11');
+  assert.equal(entry.log.note, undefined);
+  const inside = await read('parking/cards/GUEST001');
+  assert.equal(inside.licensePlate, '30F-999.11');
+  assert.equal(inside.entryPlate, '30F99911');
+
+  // Lệch biển khi ra → chặn
+  cameraImage.exit = '51G-678.90';
+  assert.equal((await swipe('exit', 'GUEST001')).reason, 'PLATE_MISMATCH');
+
+  // Đúng biển → cho ra, xóa biển gắn tạm để tái sử dụng ngay
+  cameraImage.exit = '30F-999.11';
+  const exit = await swipe('exit', 'GUEST001');
+  assert.equal(exit.reason, 'OK_EXIT');
+  assert.equal(exit.log.licensePlate, '30F-999.11');
+  const after = await read('parking/cards/GUEST001');
+  assert.equal(after.inside, false);
+  assert.equal(after.status, 'active');
+  assert.equal(after.licensePlate, '');
+});
+
+test('OCR không đọc được biển lúc vào: gắn cờ needsManualPlate, nhân viên nhập thủ công rồi cổng ra đối chiếu đúng', async () => {
+  await reset();
+  cameraImage.entry = 'XE KHONG BIEN';
+  const entry = await swipe('entry', 'E34B192A');
+  assert.equal(entry.reason, 'OK_ENTRY');
+  assert.equal(entry.log.plateCheck, 'UNREADABLE');
+  const card = await read('parking/cards/E34B192A');
+  assert.equal(card.needsManualPlate.reason, 'UNREADABLE');
+  assert.ok(card.needsManualPlate.logId);
+
+  const manual = await fetch(`${apiUrl}/api/cards/E34B192A/entry-plate`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer demo-token-staff' },
+    body: JSON.stringify({ licensePlate: '29A-555.66' })
+  });
+  assert.equal(manual.status, 200);
+  const updated = await read('parking/cards/E34B192A');
+  assert.equal(updated.entryPlate, '29A55566');
+  assert.equal(updated.needsManualPlate, undefined);
+  const updatedLog = await read(`parking/logs/${card.needsManualPlate.logId}`);
+  assert.equal(updatedLog.licensePlate, '29A-555.66');
+  assert.equal(updatedLog.plateCheck, 'OVERRIDDEN');
+
+  // Cổng ra đối chiếu với biển nhân viên vừa nhập
+  cameraImage.exit = '51G-111.22';
+  assert.equal((await swipe('exit', 'E34B192A')).reason, 'PLATE_MISMATCH');
+  cameraImage.exit = '29A-555.66';
+  assert.equal((await swipe('exit', 'E34B192A')).reason, 'OK_EXIT');
 });
 
 test('Ảnh camera bị lật ngang: lật lại rồi đọc được biển', async () => {

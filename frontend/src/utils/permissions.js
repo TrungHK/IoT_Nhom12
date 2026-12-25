@@ -16,14 +16,13 @@ export const ROLE_PERMISSIONS = {
   [ROLES.MANAGER]: [
     'overview',         // UC02, UC03, UC04
     'history',          // UC05
-    'resident-cards',   // UC06, UC07
-    'guest-cards',      // UC08, UC09
+    'rfid-cards',       // UC06, UC07, UC08, UC09 (Thẻ thành viên | Thẻ Guest)
     'reports'           // UC13
   ],
   [ROLES.STAFF]: [
     'overview',         // UC02, UC03, UC04
     'history',          // UC05
-    'guest-cards',      // UC09 (Cấp thẻ RFID tạm thời)
+    'rfid-cards',       // UC09 (Thẻ Guest + tra cứu thẻ thành viên)
     'gate-ops',         // UC10 (Xác thực thẻ RFID), UC11 (Ghi nhận xe vào/ra)
     'devices'           // UC12 (Theo dõi trạng thái thiết bị)
   ],

@@ -146,7 +146,7 @@ export default function DevicesPage() {
           <div>
             <div className="card-title">
               <Activity size={20} color="#10b981" />
-              <span>UC12 · Cảm biến hồng ngoại ở 4 vị trí đỗ</span>
+              <span>Cảm biến hồng ngoại ở 4 vị trí đỗ</span>
             </div>
             <div className="card-subtitle">Cảm biến bị che được tính là có xe.</div>
           </div>

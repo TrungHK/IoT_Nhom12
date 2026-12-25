@@ -55,7 +55,7 @@ export const PLATE_CHECKS = {
 
 export const GATE_LABELS = { entry: 'Cổng vào', exit: 'Cổng ra' };
 export const SOURCE_LABELS = { rfid: 'Đầu đọc RFID', web: 'Nhân viên nhập', manual: 'Mở thủ công', button: 'Nút bấm ở cổng' };
-export const CARD_TYPE_LABELS = { resident: 'Cư dân', guest: 'Khách vãng lai', manual: 'Thủ công' };
+export const CARD_TYPE_LABELS = { resident: 'Thành viên', guest: 'Guest', manual: 'Thủ công' };
 
 // Trạng thái thẻ: active | blocked | returned (thẻ khách đã thu hồi) | expired (thẻ khách quá hạn)
 export const CARD_STATUS = {
