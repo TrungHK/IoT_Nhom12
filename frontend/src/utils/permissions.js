@@ -21,10 +21,9 @@ export const ROLE_PERMISSIONS = {
     'reports'           // Báo cáo hoạt động
   ],
   [ROLES.STAFF]: [
-    'overview',         // Tổng quan & chỗ trống
+    'overview',         // Tổng quan, chỗ trống & mở thanh chắn thủ công
     'history',          // Lịch sử xe vào/ra
     'rfid-cards',       // Tra cứu thẻ RFID & nhập biển số Guest
-    'gate-ops',         // Vận hành cổng
     'incidents',        // Ghi chú sự cố đặc biệt (mất thẻ...)
     'devices'           // Trạng thái thiết bị
   ],

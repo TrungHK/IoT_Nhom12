@@ -11,7 +11,7 @@ const PERMISSION_MATRIX = [
   { name: 'Xem lịch sử xe vào/ra', manager: true, staff: true, admin: false },
   { name: 'Thêm / sửa / khóa / xóa thẻ RFID (Thành viên & Guest)', manager: true, staff: false, admin: false },
   { name: 'Tra cứu thẻ RFID & nhập biển số thủ công (Guest)', manager: true, staff: true, admin: false },
-  { name: 'Xác thực thẻ RFID & Ghi nhận xe vào/ra', manager: false, staff: true, admin: false },
+  { name: 'Mở thanh chắn thủ công & xử lý cảnh báo lệch biển', manager: false, staff: true, admin: false },
   { name: 'Ghi chú sự cố đặc biệt (mất thẻ, hỏng thẻ...)', manager: false, staff: true, admin: false },
   { name: 'Quản lý nhân viên bãi đỗ & cấp tài khoản nhân viên', manager: true, staff: false, admin: false },
   { name: 'Theo dõi trạng thái thiết bị', manager: false, staff: true, admin: false },

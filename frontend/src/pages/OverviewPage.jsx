@@ -1,15 +1,54 @@
-import React from 'react';
-import { Car, CheckCircle2, AlertCircle, Activity, ArrowDownUp, WifiOff } from 'lucide-react';
+import React, { useState } from 'react';
+import { Car, CheckCircle2, AlertCircle, Activity, ArrowDownUp, WifiOff, DoorOpen, ShieldAlert, Camera } from 'lucide-react';
 import { useParking } from '../context/ParkingContext';
+import { useAuth } from '../context/AuthContext';
 import LogTable from '../components/LogTable';
-import { formatTime, sensorState } from '../utils/format';
+import Notice, { useNotice } from '../components/common/Notice';
+import { PlateComparison } from '../components/PlateCamera';
+import { ROLES } from '../utils/permissions';
+import { GATE_LABELS, formatPlate, formatTime, sensorState } from '../utils/format';
 
-// UC02: tổng quan · UC03: trạng thái từng vị trí · UC04: số chỗ trống
+const BARRIER_LABELS = { OPEN: 'ĐANG MỞ', CLOSED: 'ĐANG ĐÓNG', CLOSE: 'ĐANG ĐÓNG' };
+
+// Tổng quan, sơ đồ chỗ trống, và điều khiển thanh chắn thủ công / xử lý lệch biển (dành cho nhân viên)
 export default function OverviewPage() {
-  const { parkingStatus, recentLogs, todayEvents, esp32Online, loaded } = useParking();
+  const { currentUser } = useAuth();
+  const isStaff = currentUser?.role === ROLES.STAFF;
+  const {
+    parkingStatus, recentLogs, todayEvents, esp32Online, loaded,
+    cards, devices, plateAlerts, verifyCard, triggerBarrier
+  } = useParking();
+
+  const [manual, setManual] = useState({ licensePlate: '', note: '' });
+  const [sentGate, setSentGate] = useState('');
+  const [releasing, setReleasing] = useState('');
+  const barrierNotice = useNotice();
+  const alertNotice = useNotice();
+
   const { slots = [], availableSlots = 0, totalSlots = 0, updatedAt } = parkingStatus;
   const occupiedSlots = Math.max(0, totalSlots - availableSlots);
   const occupancyRate = totalSlots > 0 ? Math.round((occupiedSlots / totalSlots) * 100) : 0;
+
+  const handleManualOpen = async (targetGate) => {
+    const ok = await barrierNotice.run(
+      () => triggerBarrier(targetGate, 'OPEN', manual),
+      `Đã gửi lệnh mở ${GATE_LABELS[targetGate].toLowerCase()} và ghi vào lịch sử`
+    );
+    if (ok) {
+      setManual({ licensePlate: '', note: '' });
+      setSentGate(targetGate);
+      setTimeout(() => setSentGate(''), 4000);
+    }
+  };
+
+  const handleRelease = async (log) => {
+    setReleasing(log.uid);
+    await alertNotice.run(
+      () => verifyCard('exit', log.uid, { skipPlateCheck: true }),
+      `Đã cho xe thẻ ${log.uid} ra và ghi vào lịch sử`
+    );
+    setReleasing('');
+  };
 
   return (
     <div className="stack-lg">
@@ -21,6 +60,49 @@ export default function OverviewPage() {
               ? `Mất kết nối ESP32 – dữ liệu dưới đây cập nhật lần cuối lúc ${formatTime(updatedAt)}.`
               : 'Chưa nhận được dữ liệu từ ESP32.'}
           </span>
+        </div>
+      )}
+
+      {isStaff && (plateAlerts.length > 0 || alertNotice.notice) && (
+        <div className="card card-alert">
+          <div className="card-header">
+            <div>
+              <div className="card-title">
+                <Camera size={20} color="#ef4444" />
+                <span>Cảnh báo lệch biển số – xe đang bị giữ ở cổng ra</span>
+              </div>
+              <div className="card-subtitle">
+                Biển chụp lúc ra khác biển lúc vào nên cổng chưa mở. Đối chiếu xe với ảnh lúc vào:
+                đúng xe thì bấm cho ra; khác xe thì giữ lại và báo quản lý.
+              </div>
+            </div>
+          </div>
+          <div className="stack-lg" style={{ gap: 16 }}>
+            {plateAlerts.map((log) => {
+              const owner = cards[log.uid];
+              return (
+                <div key={log.id} className="plate-alert">
+                  <div className="plate-alert-info">
+                    <div>
+                      <strong className="mono">{log.uid}</strong> · {owner?.ownerName || log.ownerName || 'Chưa rõ chủ xe'}
+                    </div>
+                    <div className="text-small">
+                      {formatTime(log.timestamp)} · lúc vào <strong className="mono">{formatPlate(log.expectedPlate) || '?'}</strong>
+                      {' → '}lúc ra <strong className="mono">{formatPlate(log.plate) || '?'}</strong>
+                    </div>
+                  </div>
+                  <PlateComparison log={log} />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button className="btn btn-success" disabled={releasing === log.uid} onClick={() => handleRelease(log)}>
+                      <DoorOpen size={16} />
+                      <span>{releasing === log.uid ? 'Đang mở cổng...' : 'Đã kiểm tra đúng xe – cho ra'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            <Notice notice={alertNotice.notice} onClose={alertNotice.clear} />
+          </div>
         </div>
       )}
 
@@ -112,6 +194,57 @@ export default function OverviewPage() {
           </div>
         )}
       </div>
+
+      {isStaff && (
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <div className="card-title">
+                <ShieldAlert size={20} color="#f59e0b" />
+                <span>Mở thanh chắn thủ công</span>
+              </div>
+              <div className="card-subtitle">Trường hợp khẩn cấp, đầu đọc lỗi hoặc khách quên thẻ. Mỗi lần mở được ghi vào lịch sử.</div>
+            </div>
+          </div>
+
+          <div className="stack-lg" style={{ gap: 14 }}>
+            <div className="grid-2" style={{ gap: 12 }}>
+              <div className="form-group">
+                <label className="form-label">Biển số xe (tùy chọn)</label>
+                <input type="text" className="form-control" placeholder="VD: 29A-123.45" value={manual.licensePlate}
+                  onChange={(e) => setManual({ ...manual, licensePlate: e.target.value })} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Lý do (tùy chọn)</label>
+                <input type="text" className="form-control" placeholder="VD: Khách quên thẻ" value={manual.note}
+                  onChange={(e) => setManual({ ...manual, note: e.target.value })} />
+              </div>
+            </div>
+
+            <div className="grid-2" style={{ gap: 12 }}>
+              {['entry', 'exit'].map((key) => {
+                const state = devices[key === 'entry' ? 'entryBarrier' : 'exitBarrier'];
+                return (
+                  <div key={key} className="device-row">
+                    <div>
+                      <div style={{ fontWeight: 600 }}>Thanh chắn {GATE_LABELS[key].toLowerCase()}</div>
+                      <div className="text-small">
+                        Trạng thái: <strong>{BARRIER_LABELS[state] || 'Chưa có dữ liệu từ ESP32'}</strong>
+                      </div>
+                    </div>
+                    <button className="btn btn-primary" disabled={sentGate === key} onClick={() => handleManualOpen(key)}>
+                      <DoorOpen size={16} />
+                      <span>{sentGate === key ? 'Đã gửi lệnh' : `Mở ${GATE_LABELS[key].toLowerCase()}`}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <Notice notice={barrierNotice.notice} onClose={barrierNotice.clear} />
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-header">
