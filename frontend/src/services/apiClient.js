@@ -111,9 +111,22 @@ export const apiClient = {
   // UC13
   getReportSummary: (params) => request(`/api/reports/summary${toQuery(params)}`),
 
+  // Ghi chú sự cố (mất thẻ, hỏng thẻ...)
+  getIncidents: (params) => request(`/api/incidents${toQuery(params)}`),
+  createIncident: (incident) => request('/api/incidents', send('POST', incident)),
+  updateIncident: (id, updates) => request(`/api/incidents/${encodeURIComponent(id)}`, send('PATCH', updates)),
+  deleteIncident: (id) => request(`/api/incidents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  // Quản lý nhân viên bãi đỗ (manager)
+  getStaff: () => request('/api/staff'),
+  createStaff: (staff) => request('/api/staff', send('POST', staff)),
+  updateStaff: (uid, updates) => request(`/api/staff/${encodeURIComponent(uid)}`, send('PATCH', updates)),
+  deleteStaff: (uid) => request(`/api/staff/${encodeURIComponent(uid)}`, { method: 'DELETE' }),
+
   // UC14, UC15
   getUsers: () => request('/api/users'),
   createUser: (user) => request('/api/users', send('POST', user)),
   updateUser: (uid, updates) => request(`/api/users/${encodeURIComponent(uid)}`, send('PATCH', updates)),
-  deleteUser: (uid) => request(`/api/users/${encodeURIComponent(uid)}`, { method: 'DELETE' })
+  deleteUser: (uid) => request(`/api/users/${encodeURIComponent(uid)}`, { method: 'DELETE' }),
+  getAuditLogs: (params) => request(`/api/audit-logs${toQuery(params)}`)
 };

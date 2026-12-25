@@ -195,3 +195,80 @@ test('Tài khoản bị khóa không dùng được API', async () => {
   await call('PATCH', '/api/users/demo-staff-01', { role: 'admin', body: { status: 'locked' } });
   assert.equal((await call('GET', '/api/auth/me', { role: 'staff' })).status, 403);
 });
+
+test('Ghi chú sự cố đặc biệt: chỉ nhân viên bãi đỗ thao tác', async () => {
+  assert.equal((await call('GET', '/api/incidents', { role: 'admin' })).status, 403);
+  assert.equal((await call('GET', '/api/incidents', { role: 'manager' })).status, 403);
+  const created = await call('POST', '/api/incidents', {
+    role: 'staff',
+    body: { type: 'lost_card', licensePlate: '29a-555.66', cardUid: 'guest001', customerName: 'Nguyễn B', description: 'Khách báo mất thẻ gửi xe' }
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.data.licensePlate, '29A-555.66');
+  assert.equal(created.body.data.cardUid, 'GUEST001');
+  assert.equal(created.body.data.status, 'open');
+
+  const { id } = created.body.data;
+  const resolved = await call('PATCH', `/api/incidents/${id}`, {
+    role: 'staff',
+    body: { status: 'resolved', resolutionNote: 'Đã đối chiếu giấy tờ và cho xe ra' }
+  });
+  assert.equal(resolved.status, 200);
+  assert.equal(resolved.body.data.status, 'resolved');
+  assert.ok(resolved.body.data.resolvedAt > 0);
+
+  const list = await call('GET', '/api/incidents?status=resolved&type=lost_card', { role: 'staff' });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.data.length, 1);
+
+  assert.equal((await call('DELETE', `/api/incidents/${id}`, { role: 'manager' })).status, 403);
+  assert.equal((await call('DELETE', `/api/incidents/${id}`, { role: 'staff' })).status, 200);
+});
+
+test('Quản lý nhân viên bãi đỗ: chỉ quản lý thao tác được trên role staff', async () => {
+  assert.equal((await call('GET', '/api/staff', { role: 'staff' })).status, 403);
+  assert.equal((await call('GET', '/api/staff', { role: 'admin' })).status, 403);
+
+  const created = await call('POST', '/api/staff', {
+    role: 'manager',
+    body: { fullName: 'Lê Minh Tú', email: 'tu.nv@smartparking.vn', password: '12345678', employeeCode: 'nv01', phone: '0911223344', shift: 'morning', note: 'Cổng vào' }
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.data.role, 'staff');
+  assert.equal(created.body.data.employeeCode, 'NV01');
+  const { uid } = created.body.data;
+
+  const list = await call('GET', '/api/staff', { role: 'manager' });
+  assert.equal(list.status, 200);
+  assert.ok(list.body.data.every((u) => u.role === 'staff'));
+  assert.ok(list.body.data.some((u) => u.uid === uid));
+
+  const updated = await call('PATCH', `/api/staff/${uid}`, {
+    role: 'manager',
+    body: { shift: 'night', status: 'locked', note: 'Nghỉ phép' }
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.data.shift, 'night');
+  assert.equal(updated.body.data.status, 'locked');
+
+  // Quản lý không được sửa hoặc xóa admin / manager khác
+  assert.equal((await call('PATCH', '/api/staff/demo-admin-01', { role: 'manager', body: { status: 'locked' } })).status, 403);
+  assert.equal((await call('DELETE', '/api/staff/demo-admin-01', { role: 'manager' })).status, 403);
+
+  assert.equal((await call('DELETE', `/api/staff/${uid}`, { role: 'manager' })).status, 200);
+});
+
+test('Audit log: chỉ quản trị viên xem được nhật ký thao tác', async () => {
+  assert.equal((await call('GET', '/api/audit-logs', { role: 'manager' })).status, 403);
+  assert.equal((await call('GET', '/api/audit-logs', { role: 'staff' })).status, 403);
+
+  await call('POST', '/api/staff', {
+    role: 'manager',
+    body: { fullName: 'NV Audit', email: 'audit.nv@smartparking.vn', password: '12345678' }
+  });
+  const res = await call('GET', '/api/audit-logs?action=staff.create&q=audit.nv', { role: 'admin' });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.pagination.total, 1);
+  assert.equal(res.body.data[0].action, 'staff.create');
+  assert.equal(res.body.data[0].actorEmail, 'manager@smartparking.vn');
+});

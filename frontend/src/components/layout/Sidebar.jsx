@@ -1,21 +1,23 @@
 import React from 'react';
 import {
   Car, LayoutDashboard, History, CreditCard,
-  ScanLine, Cpu, BarChart3, Users, Shield, LogOut
+  Cpu, BarChart3, Users, Shield, LogOut, ClipboardList, UserCog, FileText
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useParking } from '../../context/ParkingContext';
-import { hasAccess, ROLE_LABELS } from '../../utils/permissions';
+import { hasAccess, ROLES, ROLE_LABELS } from '../../utils/permissions';
 
 const MENU_ITEMS = [
   { key: 'overview', label: 'Tổng quan & Chỗ trống', icon: LayoutDashboard, section: 'Giám sát bãi xe' },
   { key: 'history', label: 'Lịch sử xe vào/ra', icon: History, section: 'Giám sát bãi xe' },
   { key: 'rfid-cards', label: 'Quản lý thẻ RFID', icon: CreditCard, section: 'Quản lý thẻ RFID' },
-  { key: 'gate-ops', label: 'Vận hành cổng', icon: ScanLine, section: 'Nghiệp vụ nhân viên' },
+  { key: 'incidents', label: 'Ghi chú sự cố', icon: ClipboardList, section: 'Nghiệp vụ nhân viên' },
   { key: 'devices', label: 'Trạng thái thiết bị', icon: Cpu, section: 'Nghiệp vụ nhân viên' },
+  { key: 'staff', label: 'Quản lý nhân viên', icon: UserCog, section: 'Quản lý nhân sự' },
   { key: 'reports', label: 'Báo cáo hoạt động', icon: BarChart3, section: 'Thống kê' },
   { key: 'accounts', label: 'Quản lý tài khoản', icon: Users, section: 'Quản trị hệ thống' },
-  { key: 'permissions', label: 'Phân quyền người dùng', icon: Shield, section: 'Quản trị hệ thống' }
+  { key: 'permissions', label: 'Phân quyền người dùng', icon: Shield, section: 'Quản trị hệ thống' },
+  { key: 'audit-logs', label: 'Nhật ký hệ thống', icon: FileText, section: 'Quản trị hệ thống' }
 ];
 
 export default function Sidebar({ activePage, onSelectPage, mobileOpen, onCloseMobile }) {
@@ -57,7 +59,7 @@ export default function Sidebar({ activePage, onSelectPage, mobileOpen, onCloseM
                   >
                     <Icon size={18} />
                     <span>{item.label}</span>
-                    {item.key === 'gate-ops' && plateAlerts.length > 0 && (
+                    {item.key === 'overview' && role === ROLES.STAFF && plateAlerts.length > 0 && (
                       <span className="nav-count" title="Xe bị giữ ở cổng ra vì lệch biển số">{plateAlerts.length}</span>
                     )}
                   </button>

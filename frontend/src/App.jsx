@@ -7,11 +7,13 @@ import LoginPage from './pages/LoginPage';
 import OverviewPage from './pages/OverviewPage';
 import HistoryPage from './pages/HistoryPage';
 import RfidCardsPage from './pages/RfidCardsPage';
-import GateOperationsPage from './pages/GateOperationsPage';
 import DevicesPage from './pages/DevicesPage';
+import IncidentsPage from './pages/IncidentsPage';
+import StaffPage from './pages/StaffPage';
 import ReportsPage from './pages/ReportsPage';
 import AccountsPage from './pages/AccountsPage';
 import PermissionsPage from './pages/PermissionsPage';
+import AuditLogsPage from './pages/AuditLogsPage';
 import { ManualPlateModal } from './components/PlateCamera';
 import { ROLES, getDefaultPageForRole, hasAccess } from './utils/permissions';
 
@@ -19,11 +21,13 @@ const PAGE_TITLES = {
   overview: 'Tổng quan bãi đỗ xe',
   history: 'Lịch sử xe vào / ra',
   'rfid-cards': 'Quản lý thẻ RFID',
-  'gate-ops': 'Vận hành cổng',
+  incidents: 'Ghi chú sự cố đặc biệt',
   devices: 'Theo dõi trạng thái thiết bị',
+  staff: 'Quản lý nhân viên bãi đỗ',
   reports: 'Báo cáo hoạt động bãi xe',
   accounts: 'Quản lý tài khoản',
-  permissions: 'Phân quyền người dùng'
+  permissions: 'Phân quyền người dùng',
+  'audit-logs': 'Nhật ký thao tác hệ thống'
 };
 
 function AppContent() {
@@ -55,16 +59,20 @@ function AppContent() {
         return <HistoryPage />;
       case 'rfid-cards':
         return <RfidCardsPage />;
-      case 'gate-ops':
-        return <GateOperationsPage />;
+      case 'incidents':
+        return <IncidentsPage />;
       case 'devices':
         return <DevicesPage />;
+      case 'staff':
+        return <StaffPage />;
       case 'reports':
         return <ReportsPage />;
       case 'accounts':
         return <AccountsPage />;
       case 'permissions':
         return <PermissionsPage />;
+      case 'audit-logs':
+        return <AuditLogsPage />;
       default:
         return <OverviewPage />;
     }
