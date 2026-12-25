@@ -12,7 +12,8 @@
 #define TOPIC_TELEMETRY          "smartparking/telemetry"    // Trạng thái phần cứng, IP, RSSI
 
 // Subscribe từ Cloud xuống ESP32
-#define TOPIC_BARRIER_CMD        "smartparking/cmd/barrier"  // Lệnh mở/đóng thanh chắn thủ công
+#define TOPIC_BARRIER_CMD        "smartparking/cmd/barrier"  // Lệnh mở/đóng thanh chắn từ backend
+#define TOPIC_RFID_RESULT        "smartparking/rfid/result"  // Kết quả xác thực thẻ + biển số từ backend
 #define TOPIC_CARDS_SYNC         "smartparking/sync/cards"   // Đồng bộ danh sách thẻ hợp lệ (whitelist)
 
 #endif // MQTT_TOPICS_H

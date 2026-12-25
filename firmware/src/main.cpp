@@ -42,7 +42,9 @@ Slot slots[TOTAL_SLOTS] = {
 
 int availableSlots = TOTAL_SLOTS;
 unsigned long lastSensorCheck = 0;
-unsigned long lastMqttReport = 0;
+unsigned long lcdMessageUntil = 0;
+unsigned long entryBarrierCloseAt = 0;
+unsigned long exitBarrierCloseAt = 0;
 
 // ==========================================
 // HÀM ĐO KHOẢNG CÁCH SIÊU ÂM
@@ -76,19 +78,26 @@ void updateLCD(int available) {
     }
 }
 
+void showLcdMessage(const String& line1, const String& line2, unsigned long durationMs = 3000) {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print(line1.substring(0, 16));
+    lcd.setCursor(0, 1);
+    lcd.print(line2.substring(0, 16));
+    lcdMessageUntil = millis() + durationMs;
+}
+
 // ==========================================
-// ĐIỀU KHIỂN THANH CHẮN
+// ĐIỀU KHIỂN THANH CHẮN (KHÔNG CHẶN LOOP)
 // ==========================================
 void openEntryBarrier() {
     servoEntry.write(BARRIER_OPEN_ANGLE);
-    delay(BARRIER_HOLD_TIME);
-    servoEntry.write(BARRIER_CLOSE_ANGLE);
+    entryBarrierCloseAt = millis() + BARRIER_HOLD_TIME;
 }
 
 void openExitBarrier() {
     servoExit.write(BARRIER_OPEN_ANGLE);
-    delay(BARRIER_HOLD_TIME);
-    servoExit.write(BARRIER_CLOSE_ANGLE);
+    exitBarrierCloseAt = millis() + BARRIER_HOLD_TIME;
 }
 
 // ==========================================
@@ -101,16 +110,56 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     }
     Serial.printf("[MQTT RX] Topic: %s | Payload: %s\n", topic, message.c_str());
 
-    // Xử lý lệnh mở cổng từ xa
-    if (String(topic) == TOPIC_BARRIER_CMD) {
-        JsonDocument doc;
-        deserializeJson(doc, message);
+    String topicStr = String(topic);
+    JsonDocument doc;
+    if (deserializeJson(doc, message)) return;
+
+    // 1. Lệnh mở/đóng cổng từ backend (thẻ hợp lệ hoặc nhân viên mở thủ công)
+    if (topicStr == TOPIC_BARRIER_CMD) {
         String gate = doc["gate"] | "";
         String action = doc["action"] | "";
-        
+
         if (action == "OPEN") {
             if (gate == "entry") openEntryBarrier();
             else if (gate == "exit") openExitBarrier();
+        } else if (action == "CLOSE") {
+            if (gate == "entry") {
+                servoEntry.write(BARRIER_CLOSE_ANGLE);
+                entryBarrierCloseAt = 0;
+            } else if (gate == "exit") {
+                servoExit.write(BARRIER_CLOSE_ANGLE);
+                exitBarrierCloseAt = 0;
+            }
+        }
+        return;
+    }
+
+    // 2. Kết quả xác thực thẻ từ backend → hiển thị không dấu lên LCD 16x2
+    if (topicStr == TOPIC_RFID_RESULT) {
+        bool allowed = doc["allowed"] | false;
+        String reason = doc["reason"] | "";
+        String plate = doc["plate"] | "";
+
+        if (reason == "OK_ENTRY") {
+            showLcdMessage("Moi xe vao", plate.length() ? plate : ("Slots: " + String(availableSlots) + "/" + String(TOTAL_SLOTS)));
+        } else if (reason == "OK_EXIT") {
+            showLcdMessage("Moi xe ra", plate.length() ? plate : "Hen gap lai!");
+        } else if (reason == "NOT_REGISTERED") {
+            showLcdMessage("The chua dang ky", "Tu choi qua cong");
+        } else if (reason == "BLOCKED") {
+            showLcdMessage("The dang bi khoa", "Lien he bao ve");
+        } else if (reason == "ALREADY_INSIDE") {
+            showLcdMessage("Xe da o trong", "Kiem tra lai the");
+        } else if (reason == "NOT_INSIDE") {
+            showLcdMessage("Chua co luot vao", "Lien he bao ve");
+        } else if (reason == "PARKING_FULL") {
+            showLcdMessage("Bai xe da day", "Slots: 0/" + String(TOTAL_SLOTS));
+        } else if (reason == "PLATE_MISMATCH") {
+            showLcdMessage("Lech bien so!", plate.length() ? plate : "Cho kiem tra", 5000);
+        } else if (reason == "PLATE_HOLD") {
+            showLcdMessage("Xe dang bi giu", "Cho nhan vien", 5000);
+        } else {
+            showLcdMessage(allowed ? "Moi qua cong" : "Tu choi qua cong", reason);
         }
     }
 }
@@ -121,6 +170,7 @@ void reconnectMQTT() {
         if (mqttClient.connect(MQTT_CLIENT_ID, MQTT_USER, MQTT_PASSWORD)) {
             Serial.println("connected!");
             mqttClient.subscribe(TOPIC_BARRIER_CMD);
+            mqttClient.subscribe(TOPIC_RFID_RESULT);
             mqttClient.subscribe(TOPIC_CARDS_SYNC);
         } else {
             Serial.printf("failed, rc=%d. Retrying in 3s...\n", mqttClient.state());
@@ -183,9 +233,24 @@ void loop() {
     }
     mqttClient.loop();
 
+    // 0. Tự động đóng thanh chắn sau BARRIER_HOLD_TIME và khôi phục màn hình LCD sau khi hiện thông báo
+    unsigned long now = millis();
+    if (entryBarrierCloseAt && now >= entryBarrierCloseAt) {
+        servoEntry.write(BARRIER_CLOSE_ANGLE);
+        entryBarrierCloseAt = 0;
+    }
+    if (exitBarrierCloseAt && now >= exitBarrierCloseAt) {
+        servoExit.write(BARRIER_CLOSE_ANGLE);
+        exitBarrierCloseAt = 0;
+    }
+    if (lcdMessageUntil && now >= lcdMessageUntil) {
+        lcdMessageUntil = 0;
+        updateLCD(availableSlots);
+    }
+
     // 1. Quét cảm biến siêu âm mỗi 2 giây
-    if (millis() - lastSensorCheck >= 2000) {
-        lastSensorCheck = millis();
+    if (now - lastSensorCheck >= 2000) {
+        lastSensorCheck = now;
         int occupiedCount = 0;
 
         for (int i = 0; i < TOTAL_SLOTS; i++) {
@@ -198,7 +263,7 @@ void loop() {
         int newAvailable = TOTAL_SLOTS - occupiedCount;
         if (newAvailable != availableSlots) {
             availableSlots = newAvailable;
-            updateLCD(availableSlots);
+            if (lcdMessageUntil == 0) updateLCD(availableSlots);
         }
 
         // Báo cáo trạng thái lên MQTT định kỳ hoặc khi có thay đổi
@@ -227,7 +292,7 @@ void loop() {
         uid.toUpperCase();
         Serial.printf("[ENTRY RFID] Card UID: %s\n", uid.c_str());
 
-        // Gửi event lên Cloud
+        // Gửi event lên backend – KHÔNG tự mở cổng, chờ lệnh cmd/barrier sau khi backend xác thực thẻ & biển số
         JsonDocument doc;
         doc["gate"] = "entry";
         doc["uid"] = uid;
@@ -235,11 +300,7 @@ void loop() {
         String payload;
         serializeJson(doc, payload);
         mqttClient.publish(TOPIC_RFID_EVENT, payload.c_str());
-
-        // Kiểm tra điều kiện mở cổng (còn chỗ và thẻ hợp lệ)
-        if (availableSlots > 0) {
-            openEntryBarrier();
-        }
+        showLcdMessage("Dang kiem tra...", uid, 5000);
 
         rfidEntry.PICC_HaltA();
         rfidEntry.PCD_StopCrypto1();
@@ -255,6 +316,7 @@ void loop() {
         uid.toUpperCase();
         Serial.printf("[EXIT RFID] Card UID: %s\n", uid.c_str());
 
+        // Gửi event lên backend – KHÔNG tự mở cổng, chờ lệnh cmd/barrier
         JsonDocument doc;
         doc["gate"] = "exit";
         doc["uid"] = uid;
@@ -262,8 +324,7 @@ void loop() {
         String payload;
         serializeJson(doc, payload);
         mqttClient.publish(TOPIC_RFID_EVENT, payload.c_str());
-
-        openExitBarrier();
+        showLcdMessage("Dang kiem tra...", uid, 5000);
 
         rfidExit.PICC_HaltA();
         rfidExit.PCD_StopCrypto1();
