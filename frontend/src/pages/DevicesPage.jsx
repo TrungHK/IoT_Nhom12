@@ -1,7 +1,7 @@
 import React from 'react';
 import { Cpu, Radio, Activity, Server, Camera } from 'lucide-react';
 import { useParking } from '../context/ParkingContext';
-import { formatDateTime, sensorState } from '../utils/format';
+import { formatDateTime } from '../utils/format';
 
 function signalLabel(rssi) {
   if (typeof rssi !== 'number') return '';
@@ -146,9 +146,9 @@ export default function DevicesPage() {
           <div>
             <div className="card-title">
               <Activity size={20} color="#10b981" />
-              <span>UC12 · Cảm biến siêu âm HC-SR04</span>
+              <span>UC12 · Cảm biến hồng ngoại ở 4 vị trí đỗ</span>
             </div>
-            <div className="card-subtitle">Khoảng cách ≤ 15 cm được tính là có xe. "Không đo được": kiểm tra dây nối hoặc vật cản.</div>
+            <div className="card-subtitle">Cảm biến bị che được tính là có xe.</div>
           </div>
         </div>
         <div className="table-container">
@@ -156,32 +156,27 @@ export default function DevicesPage() {
             <thead>
               <tr>
                 <th>Cảm biến</th>
-                <th>Khoảng cách đo</th>
                 <th>Phát hiện</th>
                 <th>Tình trạng</th>
               </tr>
             </thead>
             <tbody>
               {slots.length === 0 ? (
-                <tr><td colSpan="4" className="table-empty">Chưa có dữ liệu cảm biến</td></tr>
+                <tr><td colSpan="3" className="table-empty">Chưa có dữ liệu cảm biến</td></tr>
               ) : (
-                slots.map((slot) => {
-                  const sensor = online ? sensorState(slot.distance) : { ok: false, label: 'ESP32 offline' };
-                  return (
-                    <tr key={slot.id}>
-                      <td style={{ fontWeight: 600 }}>HC-SR04 · Vị trí #{slot.id}</td>
-                      <td className="mono">{sensorState(slot.distance).ok ? `${slot.distance} cm` : '---'}</td>
-                      <td>
-                        <span className={`badge ${slot.isOccupied ? 'badge-danger' : 'badge-success'}`}>
-                          {slot.isOccupied ? 'Có xe' : 'Trống'}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`badge ${sensor.ok ? 'badge-success' : 'badge-warning'}`}>{sensor.label}</span>
-                      </td>
-                    </tr>
-                  );
-                })
+                slots.map((slot) => (
+                  <tr key={slot.id}>
+                    <td style={{ fontWeight: 600 }}>Cảm biến · Vị trí #{slot.id}</td>
+                    <td>
+                      <span className={`badge ${slot.isOccupied ? 'badge-danger' : 'badge-success'}`}>
+                        {slot.isOccupied ? 'Có xe' : 'Trống'}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`badge ${online ? 'badge-success' : 'badge-warning'}`}>{online ? 'Đang gửi dữ liệu' : 'ESP32 offline'}</span>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
