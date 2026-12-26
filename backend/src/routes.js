@@ -27,13 +27,13 @@ router.get('/parking/logs', managerOrStaff, r(parking.getLogs)); //             
 router.post('/parking/verify', staff, r(parking.verifyCard)); //                         UC10, UC11
 router.post('/parking/barrier', staff, r(parking.triggerBarrier)); //                    UC11
 router.get('/devices', staff, r(parking.getDevices)); //                                 UC12
-router.get('/camera/snapshots/:id', managerOrStaff, r(camera.getSnapshot)); //           ảnh biển số vào/ra
-router.get('/camera/:gate/stream', managerOrStaff, r(camera.stream)); //                 luồng video MJPEG trực tiếp
+router.get('/camera/snapshots/:id', staff, r(camera.getSnapshot)); //                    ảnh biển số vào/ra (chỉ staff)
+router.get('/camera/:gate/stream', staff, r(camera.stream)); //                          luồng video MJPEG trực tiếp (chỉ staff)
 
 router.get('/cards', managerOrStaff, r(cards.list)); //                                  UC06, UC08
 router.post('/cards', managerOrStaff, r(cards.upsert)); //                               UC07, UC09 (staff: chỉ thẻ khách)
 router.patch('/cards/:uid/toggle', manager, r(cards.toggle)); //                         UC06, UC08
-router.patch('/cards/:uid/entry-plate', managerOrStaff, r(cards.setEntryPlate)); //      nhập biển số thủ công khi OCR lỗi
+router.patch('/cards/:uid/entry-plate', staff, r(cards.setEntryPlate)); //               nhập biển số thủ công khi OCR lỗi (chỉ staff)
 router.delete('/cards/:uid', manager, r(cards.remove)); //                               UC06, UC08
 
 router.get('/reports/summary', manager, r(reports.summary)); //                         UC13

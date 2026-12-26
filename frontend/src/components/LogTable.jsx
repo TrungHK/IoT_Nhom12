@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Ban } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { ROLES } from '../utils/permissions';
 import { PlateCameraCell, SnapshotModal } from './PlateCamera';
 import { CARD_TYPE_LABELS, GATE_LABELS, SOURCE_LABELS, formatDateTime, formatDuration, formatTime } from '../utils/format';
 
@@ -23,11 +25,13 @@ export function LogResult({ log }) {
 
 // Bảng lịch sử xe vào/ra. compact: bảng rút gọn cho trang tổng quan và vận hành cổng.
 export default function LogTable({ logs, compact = false, emptyText = 'Chưa có lượt xe nào' }) {
+  const { currentUser } = useAuth();
+  const canViewSnapshot = currentUser?.role === ROLES.STAFF;
   const columns = compact ? 5 : 9;
   const [viewing, setViewing] = useState(null); // lượt đang xem ảnh camera
   return (
     <div className="table-container">
-      <SnapshotModal log={viewing} onClose={() => setViewing(null)} />
+      {canViewSnapshot && <SnapshotModal log={viewing} onClose={() => setViewing(null)} />}
       <table className="data-table">
         <thead>
           <tr>
@@ -57,7 +61,7 @@ export default function LogTable({ logs, compact = false, emptyText = 'Chưa có
                 {!compact && <td>{log.ownerName || '---'}</td>}
                 <td>
                   {log.licensePlate || '---'}
-                  <PlateCameraCell log={log} onView={setViewing} />
+                  {canViewSnapshot && <PlateCameraCell log={log} onView={setViewing} />}
                 </td>
                 <td><LogResult log={log} /></td>
                 {!compact && <td>{log.gate === 'exit' ? formatDuration(log.durationMs) : '---'}</td>}
