@@ -27,6 +27,8 @@
 #define CAMERA_VFLIP        false
 #define CAMERA_HMIRROR      false
 
-#define HEARTBEAT_INTERVAL  15000 // ms – backend coi camera mất kết nối nếu quá 45 giây không nhận được
+#define HEARTBEAT_INTERVAL    15000 // ms – backend coi camera mất kết nối nếu quá 45 giây không nhận được
+#define STREAM_PORT           81    // cổng HTTP phát luồng MJPEG (/stream) để backend proxy lên web
+#define STREAM_FRAME_DELAY_MS 120   // ~8 FPS để tiết kiệm Wi-Fi và không làm nóng ESP32-CAM
 
 #endif // CAMERA_CONFIG_H

@@ -9,6 +9,7 @@
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include "esp_camera.h"
+#include "esp_http_server.h"
 #include "camera_config.h"
 
 #if __has_include("secrets.h")
@@ -45,6 +46,8 @@ const String topicStatus = String(TOPIC_PREFIX) + "/camera/status";
 unsigned long lastHeartbeat = 0;
 bool captureRequested = false;
 String requestId;
+SemaphoreHandle_t cameraMutex = NULL;
+httpd_handle_t streamServer = NULL;
 
 bool initCamera() {
   camera_config_t config = {};
@@ -99,10 +102,58 @@ void sendHeartbeat() {
   doc["ipAddress"] = WiFi.localIP().toString();
   doc["wifiRssi"] = WiFi.RSSI();
   doc["uptime"] = millis() / 1000;
-  char payload[160];
+  doc["streamPort"] = STREAM_PORT;
+  char payload[192];
   serializeJson(doc, payload);
   mqtt.publish(topicStatus.c_str(), payload);
   lastHeartbeat = millis();
+}
+
+// Luồng MJPEG: GET http://<ip>:81/stream (backend proxy về web để nhiều trình duyệt cùng xem)
+static esp_err_t streamHandler(httpd_req_t *req) {
+  static const char *CONTENT_TYPE = "multipart/x-mixed-replace;boundary=frame";
+  static const char *PART_HEADER = "\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n";
+
+  httpd_resp_set_type(req, CONTENT_TYPE);
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+
+  char headerBuf[96];
+  while (true) {
+    if (captureRequested) {
+      vTaskDelay(pdMS_TO_TICKS(50)); // nhường camera cho lệnh chụp OCR
+      continue;
+    }
+    if (xSemaphoreTake(cameraMutex, pdMS_TO_TICKS(1000)) != pdTRUE) continue;
+    camera_fb_t *frame = esp_camera_fb_get();
+    if (!frame) {
+      xSemaphoreGive(cameraMutex);
+      vTaskDelay(pdMS_TO_TICKS(100));
+      continue;
+    }
+    int headerLen = snprintf(headerBuf, sizeof(headerBuf), PART_HEADER, frame->len);
+    esp_err_t res = httpd_resp_send_chunk(req, headerBuf, headerLen);
+    if (res == ESP_OK) res = httpd_resp_send_chunk(req, (const char *)frame->buf, frame->len);
+    esp_camera_fb_return(frame);
+    xSemaphoreGive(cameraMutex);
+
+    if (res != ESP_OK) break; // client đã đóng kết nối
+    vTaskDelay(pdMS_TO_TICKS(STREAM_FRAME_DELAY_MS));
+  }
+  return ESP_OK;
+}
+
+void startStreamServer() {
+  if (streamServer) return;
+  httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.server_port = STREAM_PORT;
+  config.ctrl_port = STREAM_PORT + 1;
+  config.max_open_sockets = 2;
+  httpd_uri_t streamUri = { .uri = "/stream", .method = HTTP_GET, .handler = streamHandler, .user_ctx = NULL };
+  if (httpd_start(&streamServer, &config) == ESP_OK) {
+    httpd_register_uri_handler(streamServer, &streamUri);
+    Serial.printf("MJPEG stream san sang: http://%s:%d/stream\n", WiFi.localIP().toString().c_str(), STREAM_PORT);
+  }
 }
 
 // Lệnh chụp: chỉ đánh dấu, việc chụp + gửi HTTP làm trong loop() cho khỏi chặn MQTT
@@ -131,6 +182,10 @@ void connectMqtt() {
 }
 
 void captureAndUpload() {
+  if (xSemaphoreTake(cameraMutex, pdMS_TO_TICKS(2000)) != pdTRUE) {
+    Serial.println("Camera dang ban stream, bo qua luot chup");
+    return;
+  }
   if (USE_FLASH) {
     digitalWrite(FLASH_LED_PIN, HIGH);
     delay(150);
@@ -141,6 +196,7 @@ void captureAndUpload() {
   frame = esp_camera_fb_get();
   digitalWrite(FLASH_LED_PIN, LOW);
   if (!frame) {
+    xSemaphoreGive(cameraMutex);
     Serial.println("Chup anh loi");
     return;
   }
@@ -155,18 +211,21 @@ void captureAndUpload() {
   Serial.printf("Gui anh %u byte -> HTTP %d\n", frame->len, status);
   http.end();
   esp_camera_fb_return(frame);
+  xSemaphoreGive(cameraMutex);
 }
 
 void setup() {
   Serial.begin(115200);
   pinMode(FLASH_LED_PIN, OUTPUT);
   digitalWrite(FLASH_LED_PIN, LOW);
+  cameraMutex = xSemaphoreCreateMutex();
   if (!initCamera()) {
     Serial.println("Khong khoi dong duoc camera, kiem tra day cap camera. Khoi dong lai sau 5 giay...");
     delay(5000);
     ESP.restart();
   }
   connectWiFi();
+  if (WiFi.status() == WL_CONNECTED) startStreamServer();
   mqtt.setServer(MQTT_SERVER, MQTT_PORT);
   mqtt.setCallback(onMqttMessage);
   Serial.printf("ESP32-CAM cong %s san sang, gui anh toi %s\n", CAMERA_GATE, BACKEND_URL);
@@ -178,6 +237,7 @@ void loop() {
     delay(1000);
     return;
   }
+  if (!streamServer) startStreamServer();
   connectMqtt();
   mqtt.loop();
 
