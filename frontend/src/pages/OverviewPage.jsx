@@ -187,7 +187,7 @@ export default function OverviewPage() {
         )}
       </div>
 
-      <LiveCameraGrid />
+      {isStaff && <LiveCameraGrid />}
 
       {isStaff && (
         <div className="card">

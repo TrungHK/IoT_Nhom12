@@ -316,7 +316,7 @@ export default function RfidCardsPage() {
                         </td>
                         <td><span className={`badge ${status.badge}`}>{status.label}</span></td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          {card.inside && (
+                          {!isManager && card.inside && (
                             <button className="btn btn-outline btn-sm" onClick={() => openGuestPlateModal(card)} title="Nhập hoặc sửa biển số thủ công">
                               <Pencil size={13} /> {missingPlate ? 'Nhập biển số' : 'Sửa biển số'}
                             </button>

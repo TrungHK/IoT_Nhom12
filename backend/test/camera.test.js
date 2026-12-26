@@ -243,6 +243,13 @@ test('OCR không đọc được biển lúc vào: gắn cờ needsManualPlate, 
   assert.equal(card.needsManualPlate.reason, 'UNREADABLE');
   assert.ok(card.needsManualPlate.logId);
 
+  const managerBlocked = await fetch(`${apiUrl}/api/cards/E34B192A/entry-plate`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer demo-token-manager' },
+    body: JSON.stringify({ licensePlate: '29A-555.66' })
+  });
+  assert.equal(managerBlocked.status, 403);
+
   const manual = await fetch(`${apiUrl}/api/cards/E34B192A/entry-plate`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer demo-token-staff' },
@@ -349,6 +356,7 @@ test('API camera: gửi ảnh bằng khóa camera, xem ảnh cần đăng nhập
       fetch(`${apiUrl}/api/camera/snapshots/${snapshotId}`, { headers: role ? { Authorization: `Bearer demo-token-${role}` } : {} });
     assert.equal((await get(id)).status, 401);
     assert.equal((await get(id, 'admin')).status, 403);
+    assert.equal((await get(id, 'manager')).status, 403);
     const image = await get(id, 'staff');
     assert.equal(image.status, 200);
     assert.equal(Buffer.from(await image.arrayBuffer()).toString(), '29A-123.45');
@@ -376,6 +384,7 @@ test('API stream camera: proxy MJPEG qua backend, kiểm tra quyền và token q
   try {
     assert.equal((await fetch(`${apiUrl}/api/camera/entry/stream`)).status, 401);
     assert.equal((await fetch(`${apiUrl}/api/camera/entry/stream?token=demo-token-admin`)).status, 403);
+    assert.equal((await fetch(`${apiUrl}/api/camera/entry/stream?token=demo-token-manager`)).status, 403);
     const res = await fetch(`${apiUrl}/api/camera/entry/stream?token=demo-token-staff`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /multipart\/x-mixed-replace/);
