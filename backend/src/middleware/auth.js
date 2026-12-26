@@ -10,7 +10,10 @@ const demoLoginEnabled = () =>
 
 // UC01: xác thực Firebase ID token (hoặc token demo), sau đó lấy vai trò từ /parking/users/{uid}
 async function authenticate(req, res, next) {
-  const token = (/^Bearer\s+(.+)$/i.exec(req.headers.authorization || '') || [])[1];
+  const headerToken = (/^Bearer\s+(.+)$/i.exec(req.headers.authorization || '') || [])[1];
+  // Thẻ <img> của luồng MJPEG không gửi được header Authorization → cho phép ?token=... riêng cho GET */stream
+  const queryToken = req.method === 'GET' && req.path.endsWith('/stream') ? String(req.query.token || '') : '';
+  const token = headerToken || queryToken;
   if (!token) return res.status(401).json({ success: false, message: 'Thiếu token đăng nhập' });
 
   const demoRole = (/^demo-token-(admin|manager|staff)$/.exec(token) || [])[1];

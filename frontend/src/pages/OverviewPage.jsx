@@ -3,7 +3,10 @@ import { Car, CheckCircle2, AlertCircle, Activity, ArrowDownUp, WifiOff, DoorOpe
 import { useParking } from '../context/ParkingContext';
 import { useAuth } from '../context/AuthContext';
 import LogTable from '../components/LogTable';
-import { formatTime } from '../utils/format';
+import Notice, { useNotice } from '../components/common/Notice';
+import { LiveCameraGrid, PlateComparison } from '../components/PlateCamera';
+import { ROLES } from '../utils/permissions';
+import { GATE_LABELS, formatPlate, formatTime } from '../utils/format';
 
 const BARRIER_LABELS = { OPEN: 'ĐANG MỞ', CLOSED: 'ĐANG ĐÓNG', CLOSE: 'ĐANG ĐÓNG' };
 
@@ -183,6 +186,8 @@ export default function OverviewPage() {
           </div>
         )}
       </div>
+
+      <LiveCameraGrid />
 
       {isStaff && (
         <div className="card">

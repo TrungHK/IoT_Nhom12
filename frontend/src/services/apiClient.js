@@ -87,6 +87,12 @@ export async function fetchSnapshotUrl(id, retried = false) {
   return URL.createObjectURL(await response.blob());
 }
 
+// URL luồng MJPEG trực tiếp từ ESP32-CAM qua backend proxy (truyền token qua query vì thẻ <img> không gửi header)
+export function getCameraStreamUrl(gate, nonce = 0) {
+  const token = getAuthToken();
+  return `${API_BASE}/api/camera/${encodeURIComponent(gate)}/stream${toQuery({ token, t: nonce || undefined })}`;
+}
+
 export const apiClient = {
   // UC01
   getMe: () => request('/api/auth/me'),

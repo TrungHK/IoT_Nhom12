@@ -364,6 +364,28 @@ test('API camera: gửi ảnh bằng khóa camera, xem ảnh cần đăng nhập
   }
 });
 
+test('API stream camera: proxy MJPEG qua backend, kiểm tra quyền và token query', async () => {
+  await reset();
+  const fakeStream = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=frame' });
+    res.write('\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: 4\r\n\r\nJPEG');
+    res.end();
+  });
+  const streamBase = await listen(fakeStream);
+  process.env.CAMERA_STREAM_URL_ENTRY = `${streamBase}/stream`;
+  try {
+    assert.equal((await fetch(`${apiUrl}/api/camera/entry/stream`)).status, 401);
+    assert.equal((await fetch(`${apiUrl}/api/camera/entry/stream?token=demo-token-admin`)).status, 403);
+    const res = await fetch(`${apiUrl}/api/camera/entry/stream?token=demo-token-staff`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /multipart\/x-mixed-replace/);
+    assert.match(await res.text(), /JPEG/);
+  } finally {
+    delete process.env.CAMERA_STREAM_URL_ENTRY;
+    fakeStream.close();
+  }
+});
+
 test('Chưa đặt CAMERA_API_KEY: chạy thử thì nhận ảnh, production thì từ chối', async () => {
   await reset();
   const upload = () =>

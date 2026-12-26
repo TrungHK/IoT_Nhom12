@@ -5,7 +5,7 @@ const { GATES, handleCardSwipe, recordButtonOpen, publishWhitelist } = require('
 
 // Các trường tình trạng thiết bị ESP32 gửi trong telemetry (UC12)
 const DEVICE_FIELDS = ['ipAddress', 'wifiRssi', 'uptime', 'rfidEntryStatus', 'rfidExitStatus', 'lcdStatus', 'entryBarrier', 'exitBarrier'];
-const CAMERA_FIELDS = ['ipAddress', 'wifiRssi', 'uptime', 'cameraReady'];
+const CAMERA_FIELDS = ['ipAddress', 'wifiRssi', 'uptime', 'cameraReady', 'streamPort'];
 
 async function handleMessage(topic, data) {
   const db = getDb();

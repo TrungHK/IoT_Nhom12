@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, X, AlertTriangle } from 'lucide-react';
-import { fetchSnapshotUrl } from '../services/apiClient';
+import { Camera, X, AlertTriangle, Video, VideoOff, RefreshCw } from 'lucide-react';
+import { fetchSnapshotUrl, getCameraStreamUrl } from '../services/apiClient';
 import { useParking } from '../context/ParkingContext';
 import { CARD_TYPE_LABELS, GATE_LABELS, PLATE_CHECKS, formatDateTime, formatPlate, formatTime } from '../utils/format';
 
@@ -212,6 +212,104 @@ export function ManualPlateModal() {
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+// Khung xem video trực tiếp từ 2 ESP32-CAM (cổng vào / cổng ra) qua backend MJPEG proxy
+function LiveCameraFeed({ gate, active, onToggle }) {
+  const [failed, setFailed] = useState(false);
+  const [nonce, setNonce] = useState(1);
+
+  useEffect(() => {
+    setFailed(false);
+    if (active) setNonce((n) => n + 1);
+  }, [active]);
+
+  const retry = () => {
+    setFailed(false);
+    setNonce((n) => n + 1);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14 }}>
+          <span>ESP32-CAM · {GATE_LABELS[gate]}</span>
+          {active && !failed && (
+            <span className="badge badge-danger" style={{ padding: '2px 8px', fontSize: 11 }}>
+              <span className="dot dot-online" style={{ width: 6, height: 6 }} /> LIVE
+            </span>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {active && failed && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={retry}>
+              <RefreshCw size={13} /> Thử lại
+            </button>
+          )}
+          <button type="button" className={`btn btn-sm ${active ? 'btn-outline' : 'btn-primary'}`} onClick={onToggle}>
+            {active ? <><VideoOff size={13} /> Tắt</> : <><Video size={13} /> Xem trực tiếp</>}
+          </button>
+        </div>
+      </div>
+
+      {!active ? (
+        <div className="snapshot-empty">Bấm &ldquo;Xem trực tiếp&rdquo; để mở luồng video từ ESP32-CAM</div>
+      ) : failed ? (
+        <div className="snapshot-empty">
+          Không kết nối được luồng stream {GATE_LABELS[gate].toLowerCase()}. Kiểm tra ESP32-CAM đã nạp firmware stream (cổng 81) và cùng Wi-Fi với backend.
+        </div>
+      ) : (
+        <img
+          key={nonce}
+          className="snapshot-img"
+          src={getCameraStreamUrl(gate, nonce)}
+          alt={`Camera trực tiếp ${GATE_LABELS[gate]}`}
+          onError={() => setFailed(true)}
+        />
+      )}
+    </div>
+  );
+}
+
+export function LiveCameraGrid() {
+  const [streaming, setStreaming] = useState({ entry: false, exit: false });
+  const anyActive = streaming.entry || streaming.exit;
+
+  const toggleAll = () => {
+    const next = !anyActive;
+    setStreaming({ entry: next, exit: next });
+  };
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <div>
+          <div className="card-title">
+            <Video size={20} color="#60a5fa" />
+            <span>Camera trực tiếp (ESP32-CAM)</span>
+          </div>
+          <div className="card-subtitle">
+            Luồng video MJPEG trực tiếp qua backend proxy (tắt khi không xem để giảm tải Wi-Fi cho ESP32-CAM)
+          </div>
+        </div>
+        <button type="button" className={`btn btn-sm ${anyActive ? 'btn-outline' : 'btn-primary'}`} onClick={toggleAll}>
+          {anyActive ? <><VideoOff size={14} /> Tắt tất cả</> : <><Video size={14} /> Bật cả 2 cổng</>}
+        </button>
+      </div>
+      <div className="grid-2">
+        <LiveCameraFeed
+          gate="entry"
+          active={streaming.entry}
+          onToggle={() => setStreaming((prev) => ({ ...prev, entry: !prev.entry }))}
+        />
+        <LiveCameraFeed
+          gate="exit"
+          active={streaming.exit}
+          onToggle={() => setStreaming((prev) => ({ ...prev, exit: !prev.exit }))}
+        />
       </div>
     </div>
   );
